@@ -22,6 +22,7 @@ const ClassesPage = lazy(() => import('./pages/ClassesPage'))
 const MaterialsPage = lazy(() => import('./pages/MaterialsPage'))
 const AssignmentsPage = lazy(() => import('./pages/AssignmentsPage'))
 const SubmissionsPage = lazy(() => import('./pages/SubmissionsPage'))
+const StoragePage = lazy(() => import('./pages/StoragePage'))
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
@@ -256,6 +257,17 @@ export default function App() {
         profile={profile}
         submissions={submissions}
         reload={reloadSubmissions}
+      />
+    )
+  }
+  if (page === 'Storage' && profile.role === 'teacher') {
+    content = (
+      <StoragePage
+        profile={profile}
+        materials={materials}
+        assignments={assignments}
+        submissions={submissions}
+        reload={reload}
       />
     )
   }

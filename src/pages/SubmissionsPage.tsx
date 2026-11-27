@@ -11,7 +11,11 @@ function escapeCsvCell(value: string | number | null | undefined) {
   return str
 }
 
-function downloadCsvFile(filename: string, headers: string[], rows: Array<Array<string | number | null | undefined>>) {
+function downloadCsvFile(
+  filename: string,
+  headers: string[],
+  rows: Array<Array<string | number | null | undefined>>
+) {
   const lines = [
     headers.map(escapeCsvCell).join(','),
     ...rows.map((row) => row.map(escapeCsvCell).join(',')),
@@ -77,6 +81,7 @@ export default function SubmissionsPage({
   }
 
   async function download(s: Submission) {
+    if (!s.file_path) return
     location.href = await signedUrl('submissions', s.file_path)
   }
 
@@ -175,7 +180,9 @@ export default function SubmissionsPage({
               <div className="score">
                 <b>{s.score ?? '-'}</b>
                 <div className="actions">
-                  <button onClick={() => download(s)}>Buka</button>
+                  <button disabled={!s.file_path} onClick={() => download(s)}>
+                    {s.file_path ? 'Buka' : 'Dihapus'}
+                  </button>
                   {profile.role === 'teacher' && (
                     <button onClick={() => setSelected(s)}>Nilai</button>
                   )}
