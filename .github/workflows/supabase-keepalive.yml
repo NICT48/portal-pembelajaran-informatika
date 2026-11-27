@@ -12,22 +12,25 @@ jobs:
     steps:
       - name: Ping Supabase REST API agar tidak auto-pause
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          RAW_URL: ${{ secrets.SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
+          RAW_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "Error: Secret SUPABASE_URL atau SUPABASE_ANON_KEY belum diatur di GitHub."
+          # Bersihkan spasi berlebih dan garis miring di akhir URL
+          CLEAN_URL=$(echo "$RAW_URL" | tr -d '[:space:]' | sed 's:/*$::')
+          CLEAN_KEY=$(echo "$RAW_KEY" | tr -d '[:space:]')
+
+          if [ -z "$CLEAN_URL" ] || [ -z "$CLEAN_KEY" ]; then
+            echo "Error: Secret SUPABASE_URL atau SUPABASE_ANON_KEY masih kosong atau belum diatur di GitHub Settings -> Secrets -> Actions."
             exit 1
           fi
 
           HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
-            -H "apikey: $SUPABASE_ANON_KEY" \
-            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
-            "$SUPABASE_URL/rest/v1/")
+            -H "apikey: $CLEAN_KEY" \
+            "$CLEAN_URL/rest/v1/")
 
           echo "Respons HTTP dari Supabase: $HTTP_STATUS"
           if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 400 ]; then
-            echo "Gagal menghubungi Supabase (HTTP $HTTP_STATUS)"
+            echo "Gagal menghubungi Supabase (HTTP $HTTP_STATUS). Periksa kembali nilai SUPABASE_URL dan SUPABASE_ANON_KEY."
             exit 1
           fi
           echo "Server Supabase aktif dan berhasil di-ping."
