@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ClassRoom, Material, Profile } from '../lib/types'
 import { createMaterial, deleteMaterial, signedUrl } from '../lib/api'
 import { Empty, Field, Modal, PageHead, fmt } from '../components/UI'
@@ -45,7 +45,11 @@ export default function MaterialsPage({
 }) {
   const [open, setOpen] = useState(false)
   const [viewer, setViewer] = useState<{ material: Material; url: string } | null>(null)
+  const [openingId, setOpeningId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  // Cache signed URL selama sesi berlangsung agar buka-tutup materi berjalan instan
+  const urlCacheRef = useRef<Map<string, string>>(new Map())
 
   // State khusus Guru untuk rekap progres baca santri
   const [summaries, setSummaries] = useState<TeacherReadingSummary[]>([])
@@ -107,8 +111,21 @@ export default function MaterialsPage({
   }
 
   async function view(m: Material) {
-    if (m.file_path) {
-      setViewer({ material: m, url: await signedUrl('materials', m.file_path) })
+    if (!m.file_path || openingId) return
+    const cached = urlCacheRef.current.get(m.file_path)
+    if (cached) {
+      setViewer({ material: m, url: cached })
+      return
+    }
+    setOpeningId(m.id)
+    try {
+      const url = await signedUrl('materials', m.file_path)
+      urlCacheRef.current.set(m.file_path, url)
+      setViewer({ material: m, url })
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal membuka materi. Periksa koneksi internet Anda.')
+    } finally {
+      setOpeningId(null)
     }
   }
 
@@ -148,6 +165,7 @@ export default function MaterialsPage({
             const totalCompleted = matSummaries.reduce((sum, s) => sum + s.completed_students, 0)
             const totalReading = matSummaries.reduce((sum, s) => sum + s.reading_students, 0)
             const totalTarget = matSummaries.reduce((sum, s) => sum + s.target_students, 0)
+            const isOpening = openingId === m.id
 
             return (
               <article className="card" key={m.id}>
@@ -194,8 +212,12 @@ export default function MaterialsPage({
                 )}
 
                 <div className="actions">
-                  <button onClick={() => view(m)}>
-                    {profile.role === 'student' ? 'Baca Materi' : 'Pratinjau'}
+                  <button disabled={isOpening} onClick={() => view(m)}>
+                    {isOpening
+                      ? 'Membuka...'
+                      : profile.role === 'student'
+                        ? 'Baca Materi'
+                        : 'Pratinjau'}
                   </button>
                   {profile.role === 'teacher' && (
                     <button onClick={() => openReadingSummary(m)}>

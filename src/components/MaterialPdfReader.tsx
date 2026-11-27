@@ -1,7 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Document, Page, pdfjs } from 'react-pdf'
-import 'react-pdf/dist/Page/AnnotationLayer.css'
-import 'react-pdf/dist/Page/TextLayer.css'
 import { saveReadingProgress, type ReadingProgress } from '../lib/readingProgress'
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
@@ -29,7 +27,52 @@ export default function MaterialPdfReader({
   const [zoom, setZoom] = useState(1)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
+  const [slowLoad, setSlowLoad] = useState(false)
+  const [containerWidth, setContainerWidth] = useState(() =>
+    typeof window !== 'undefined' ? Math.min(window.innerWidth - 32, 820) : 720
+  )
+
+  const containerRef = useRef<HTMLElement | null>(null)
   const lastSavedPage = useRef(initialProgress?.current_page || 0)
+
+  // Memoize opsi PDF.js agar tidak memuat ulang dokumen saat state berubah
+  // dan mengaktifkan streaming bertahap (range request) untuk file besar
+  const pdfOptions = useMemo(
+    () => ({
+      disableAutoFetch: true,
+      disableStream: false,
+      rangeChunkSize: 65536,
+    }),
+    []
+  )
+
+  // Batasi DPR maksimal 1.5 agar HP siswa tidak kehabisan RAM saat render canvas
+  const cappedDpr = useMemo(() => {
+    if (typeof window === 'undefined') return 1
+    return Math.min(window.devicePixelRatio || 1, 1.5)
+  }, [])
+
+  // Sesuaikan lebar halaman otomatis dengan layar HP/laptop siswa
+  useEffect(() => {
+    function updateWidth() {
+      const elWidth = containerRef.current?.clientWidth
+      const rawWidth = elWidth ? elWidth - 24 : window.innerWidth - 32
+      setContainerWidth(Math.max(260, Math.min(rawWidth, 820)))
+    }
+    updateWidth()
+    window.addEventListener('resize', updateWidth)
+    return () => window.removeEventListener('resize', updateWidth)
+  }, [])
+
+  // Deteksi jika PDF belum selesai dimuat setelah 8 detik (jaringan lambat)
+  useEffect(() => {
+    if (totalPages > 0) {
+      setSlowLoad(false)
+      return
+    }
+    const slowTimer = window.setTimeout(() => setSlowLoad(true), 8000)
+    return () => window.clearTimeout(slowTimer)
+  }, [totalPages, url])
 
   async function persist(nextPage = page, forceComplete = false) {
     if (!totalPages || saving) return
@@ -60,6 +103,8 @@ export default function MaterialPdfReader({
     if (next === totalPages) await persist(next, true)
   }
 
+  const renderedWidth = Math.round(containerWidth * zoom)
+
   return (
     <div className="reader-overlay">
       <div className="reader-shell">
@@ -69,37 +114,81 @@ export default function MaterialPdfReader({
             <small>Halaman {page} dari {totalPages || '...'}</small>
           </div>
           <div className="reader-actions">
-            <button onClick={() => setZoom(value => Math.max(.7, value - .1))}>−</button>
+            <button onClick={() => setZoom(value => Math.max(0.7, Number((value - 0.1).toFixed(1))))}>−</button>
             <span>{Math.round(zoom * 100)}%</span>
-            <button onClick={() => setZoom(value => Math.min(1.7, value + .1))}>+</button>
+            <button onClick={() => setZoom(value => Math.min(1.6, Number((value + 0.1).toFixed(1))))}>+</button>
             <a href={url} target="_blank" rel="noreferrer">Tab baru</a>
-            <button onClick={onClose}>×</button>
+            <button onClick={onClose} aria-label="Tutup">×</button>
           </div>
         </header>
 
         {message && <div className="reader-message">{message}</div>}
 
-        <main className="reader-document">
+        <main className="reader-document" ref={containerRef}>
           <Document
             file={url}
-            loading={<p>Memuat PDF...</p>}
-            error={<p>PDF gagal ditampilkan. Gunakan tombol Tab baru.</p>}
+            options={pdfOptions}
+            loading={
+              <div style={{ textAlign: 'center', padding: '24px 16px' }}>
+                <p style={{ margin: '0 0 8px', fontWeight: 600 }}>Memuat halaman PDF...</p>
+                {slowLoad && (
+                  <div style={{ fontSize: '0.88rem', color: '#475569' }}>
+                    <p style={{ margin: '0 0 10px' }}>
+                      Koneksi terdeteksi lambat atau file berukuran besar.
+                    </p>
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="primary inline"
+                    >
+                      Buka langsung di Tab Baru
+                    </a>
+                  </div>
+                )}
+              </div>
+            }
+            error={
+              <div style={{ textAlign: 'center', padding: '24px 16px' }}>
+                <p style={{ margin: '0 0 10px', color: '#b91c1c' }}>
+                  PDF gagal ditampilkan di penampil ringan.
+                </p>
+                <a href={url} target="_blank" rel="noreferrer" className="primary inline">
+                  Buka PDF di Tab Baru
+                </a>
+              </div>
+            }
             onLoadSuccess={({ numPages }) => {
               setTotalPages(numPages)
               setPage(Math.min(initialProgress?.current_page || 1, numPages))
             }}
           >
-            <Page pageNumber={page} scale={zoom} />
+            <Page
+              pageNumber={page}
+              width={renderedWidth}
+              devicePixelRatio={cappedDpr}
+              renderTextLayer={false}
+              renderAnnotationLayer={false}
+              loading={<p style={{ padding: '16px' }}>Merender halaman {page}...</p>}
+            />
           </Document>
         </main>
 
         <footer className="reader-footer">
-          <button disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>← Sebelumnya</button>
-          <div className="reader-progress-bar"><span style={{ width: totalPages ? `${(page / totalPages) * 100}%` : '0%' }} /></div>
+          <button disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>
+            ← Sebelumnya
+          </button>
+          <div className="reader-progress-bar">
+            <span style={{ width: totalPages ? `${(page / totalPages) * 100}%` : '0%' }} />
+          </div>
           {page < totalPages ? (
             <button onClick={nextPage}>Berikutnya →</button>
           ) : (
-            <button className="complete-button" disabled={saving} onClick={() => persist(page, true)}>
+            <button
+              className="complete-button"
+              disabled={saving || !totalPages}
+              onClick={() => persist(page, true)}
+            >
               {saving ? 'Menyimpan...' : '✓ Tandai selesai membaca'}
             </button>
           )}
