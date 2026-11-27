@@ -10,34 +10,48 @@ jobs:
   ping-supabase:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Supabase REST API agar tidak auto-pause
+      - name: Ping Supabase API agar tidak auto-pause
         env:
           RAW_URL: ${{ secrets.SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
           RAW_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY || secrets.SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          CLEAN_URL=$(printf '%s' "$RAW_URL" | tr -d '[:space:]"'''' | sed -E 's/^(VITE_)?SUPABASE_URL=//' | sed 's:/*$::')
-          CLEAN_KEY=$(printf '%s' "$RAW_KEY" | tr -d '[:space:]"'''' | sed -E 's/^(VITE_)?SUPABASE_(ANON|PUBLISHABLE)_KEY=//')
+          CLEAN_URL=$(printf '%s' "$RAW_URL" | tr -d '[:space:]"' | sed -E 's/^(VITE_)?SUPABASE_URL=//' | sed 's:/*$::')
+          CLEAN_KEY=$(printf '%s' "$RAW_KEY" | tr -d '[:space:]"' | sed -E 's/^(VITE_)?SUPABASE_(ANON|PUBLISHABLE)_KEY=//')
+
+          echo "Panjang karakter URL: ${#CLEAN_URL}"
+          echo "Panjang karakter Key: ${#CLEAN_KEY}"
 
           if [ -z "$CLEAN_URL" ] || [ -z "$CLEAN_KEY" ]; then
-            echo "ERROR: Secret URL atau Key Supabase belum terbaca."
-            echo "Pastikan di GitHub Settings -> Secrets and variables -> Actions (bagian Repository secrets) terdapat:"
-            echo "1. SUPABASE_URL (atau VITE_SUPABASE_URL)"
-            echo "2. SUPABASE_ANON_KEY (atau VITE_SUPABASE_PUBLISHABLE_KEY)"
+            echo "ERROR: Secret URL atau Key Supabase terbaca kosong (0 karakter)."
+            echo "Pastikan di GitHub -> Settings -> Secrets and variables -> Actions (bagian Repository secrets) terdapat:"
+            echo "1. SUPABASE_URL"
+            echo "2. SUPABASE_ANON_KEY"
             exit 1
           fi
 
-          # Kunci format baru (sb_publishable_...) wajib hanya memakai header apikey (tanpa Authorization Bearer)
+          echo "Awalan URL: ${CLEAN_URL:0:18}..."
+          echo "Awalan Key: ${CLEAN_KEY:0:15}..."
+
+          # 1. Coba ping endpoint database REST (tabel classes)
           if [[ "$CLEAN_KEY" == eyJ* ]]; then
-            HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}"               -H "apikey: $CLEAN_KEY"               -H "Authorization: Bearer $CLEAN_KEY"               "$CLEAN_URL/rest/v1/classes?select=id&limit=1")
+            HTTP_STATUS=$(curl -s -o /tmp/sb_resp.txt -w "%{http_code}" -H "apikey: $CLEAN_KEY" -H "Authorization: Bearer $CLEAN_KEY" "$CLEAN_URL/rest/v1/classes?select=id&limit=1")
           else
-            HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}"               -H "apikey: $CLEAN_KEY"               "$CLEAN_URL/rest/v1/classes?select=id&limit=1")
+            HTTP_STATUS=$(curl -s -o /tmp/sb_resp.txt -w "%{http_code}" -H "apikey: $CLEAN_KEY" "$CLEAN_URL/rest/v1/classes?select=id&limit=1")
           fi
 
-          echo "Respons HTTP query database Supabase: $HTTP_STATUS"
+          echo "Respons HTTP /rest/v1/classes: $HTTP_STATUS"
+
+          # 2. Jika akses anon ke tabel dibatasi (401/403), ping endpoint Auth Settings yang selalu terbuka untuk publishable key
+          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+            echo "Detail respons REST: $(cat /tmp/sb_resp.txt)"
+            HTTP_STATUS=$(curl -s -o /tmp/sb_auth.txt -w "%{http_code}" -H "apikey: $CLEAN_KEY" "$CLEAN_URL/auth/v1/settings")
+            echo "Respons HTTP /auth/v1/settings: $HTTP_STATUS"
+          fi
 
           if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
-            echo "ERROR: Gagal menghubungi Supabase (HTTP $HTTP_STATUS)."
+            echo "Detail respons Auth: $(cat /tmp/sb_auth.txt 2>/dev/null)"
+            echo "ERROR: Semua percobaan ping ke Supabase gagal (HTTP $HTTP_STATUS)."
             exit 1
           fi
 
-          echo "SUKSES: Server & database Supabase aktif dan berhasil di-ping."
+          echo "SUKSES: Server Supabase aktif dan berhasil di-ping."
