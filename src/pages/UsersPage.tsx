@@ -15,7 +15,11 @@ export default function UsersPage({
 }) {
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [bulkClassId, setBulkClassId] = useState('')
 
   // State modal ubah nama santri
   const [editingStudent, setEditingStudent] = useState<Profile | null>(null)
@@ -25,13 +29,124 @@ export default function UsersPage({
 
   const list = useMemo(
     () =>
-      students.filter(
-        (s) =>
-          (s.full_name + ' ' + s.email).toLowerCase().includes(q.toLowerCase()) &&
-          (!filter || s.class_id === filter)
-      ),
-    [students, q, filter]
+      students.filter((s) => {
+        const matchQuery = (s.full_name + ' ' + s.email).toLowerCase().includes(q.toLowerCase())
+        const matchClass =
+          !filter ||
+          (filter === '__unassigned__' ? !s.class_id : s.class_id === filter)
+        const matchStatus = !statusFilter || s.status === statusFilter
+        return matchQuery && matchClass && matchStatus
+      }),
+    [students, q, filter, statusFilter]
   )
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
+  const allVisibleSelected = list.length > 0 && list.every((s) => selectedSet.has(s.id))
+
+  function toggleSelectAll() {
+    if (allVisibleSelected) {
+      const visibleIds = new Set(list.map((s) => s.id))
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.has(id)))
+    } else {
+      const merged = new Set([...selectedIds, ...list.map((s) => s.id)])
+      setSelectedIds(Array.from(merged))
+    }
+  }
+
+  function toggleSelectOne(id: string) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    )
+  }
+
+  async function handleBulkStatus(targetStatus: 'active' | 'inactive') {
+    if (bulkBusy || selectedIds.length === 0) return
+    const label = targetStatus === 'active' ? 'mengaktifkan' : 'menonaktifkan'
+    if (!confirm(`Yakin ingin ${label} ${selectedIds.length} akun santri terpilih sekaligus?`)) {
+      return
+    }
+
+    setBulkBusy(true)
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ status: targetStatus })
+        .in('id', selectedIds)
+      if (error) throw error
+      setSelectedIds([])
+      reload()
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal memperbarui status massal.')
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
+  async function handleBulkMoveClass() {
+    if (bulkBusy || selectedIds.length === 0) return
+    const targetClass = bulkClassId === '__none__' ? null : bulkClassId
+    if (!bulkClassId) {
+      alert('Pilih kelas tujuan terlebih dahulu pada menu pindah kelas massal.')
+      return
+    }
+
+    const className =
+      bulkClassId === '__none__'
+        ? 'Belum ditentukan'
+        : classes.find((c) => c.id === bulkClassId)?.name || 'kelas terpilih'
+
+    if (
+      !confirm(
+        `Pindahkan ${selectedIds.length} santri terpilih ke kelas "${className}"?`
+      )
+    ) {
+      return
+    }
+
+    setBulkBusy(true)
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ class_id: targetClass })
+        .in('id', selectedIds)
+      if (error) throw error
+      setSelectedIds([])
+      setBulkClassId('')
+      reload()
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal memindahkan kelas secara massal.')
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
+  async function handleResetPassword(s: Profile) {
+    if (busyId) return
+    const ok = confirm(
+      `Kirim tautan atur ulang kata sandi (Reset Password) ke email santri "${s.full_name}" (${s.email})?`
+    )
+    if (!ok) return
+
+    setBusyId(s.id)
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(s.email, {
+        redirectTo: window.location.origin,
+      })
+      if (error) throw error
+      alert(
+        `Tautan atur ulang kata sandi berhasil dikirim ke ${s.email}.
+Minta santri membuka kotak masuk (atau folder Spam) emailnya lalu klik tautan tersebut untuk membuat sandi baru.`
+      )
+    } catch (err) {
+      alert(
+        err instanceof Error
+          ? err.message
+          : 'Gagal mengirim tautan reset kata sandi.'
+      )
+    } finally {
+      setBusyId(null)
+    }
+  }
 
   async function change(s: Profile, key: 'status' | 'class_id', value: string | null) {
     if (busyId) return
@@ -98,6 +213,7 @@ Seluruh riwayat pengumpulan tugas dan progres membaca santri ini juga akan dihap
         p_student_id: s.id,
       })
       if (error) throw error
+      setSelectedIds((prev) => prev.filter((id) => id !== s.id))
       reload()
     } catch (err) {
       alert(
@@ -114,7 +230,7 @@ Seluruh riwayat pengumpulan tugas dan progres membaca santri ini juga akan dihap
     <>
       <PageHead
         title="Manajemen Pengguna"
-        text="Setujui akun, tentukan kelas, ubah nama, dan kelola akun Santri."
+        text="Setujui akun secara massal, tentukan kelas, kirim reset kata sandi, dan kelola akun Santri."
       />
 
       <div className="filters">
@@ -125,13 +241,88 @@ Seluruh riwayat pengumpulan tugas dan progres membaca santri ini juga akan dihap
         />
         <select value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="">Semua kelas</option>
+          <option value="__unassigned__">Belum ditentukan kelas</option>
           {classes.map((c) => (
             <option value={c.id} key={c.id}>
               {c.name}
             </option>
           ))}
         </select>
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <option value="">Semua status</option>
+          <option value="pending">pending (Menunggu ACC)</option>
+          <option value="active">active (Aktif)</option>
+          <option value="inactive">inactive (Nonaktif)</option>
+        </select>
       </div>
+
+      {/* Bilah Aksi Massal (Fitur 6) */}
+      {selectedIds.length > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            padding: '12px 14px',
+            borderRadius: '10px',
+            background: '#f0fdfa',
+            border: '1px solid #99f6e4',
+            marginBottom: '12px',
+          }}
+        >
+          <b style={{ color: '#0f766e', fontSize: '0.92rem' }}>
+            ✓ {selectedIds.length} santri dipilih
+          </b>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="primary"
+              disabled={bulkBusy}
+              onClick={() => handleBulkStatus('active')}
+            >
+              Aktifkan Massal
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => handleBulkStatus('inactive')}
+            >
+              Nonaktifkan Massal
+            </button>
+            <select
+              value={bulkClassId}
+              disabled={bulkBusy}
+              onChange={(e) => setBulkClassId(e.target.value)}
+              style={{ width: 'auto' }}
+            >
+              <option value="">-- Pilih kelas tujuan --</option>
+              <option value="__none__">Kosongkan kelas</option>
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={bulkBusy || !bulkClassId}
+              onClick={handleBulkMoveClass}
+            >
+              Pindahkan Kelas
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => setSelectedIds([])}
+            >
+              Batal
+            </button>
+          </div>
+        </div>
+      )}
 
       {list.length === 0 ? (
         <Empty text="Tidak ada Santri yang cocok." />
@@ -140,6 +331,15 @@ Seluruh riwayat pengumpulan tugas dan progres membaca santri ini juga akan dihap
           <table>
             <thead>
               <tr>
+                <th style={{ width: '36px' }}>
+                  <input
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectAll}
+                    title="Pilih semua santri yang tampil"
+                    style={{ width: 'auto' }}
+                  />
+                </th>
                 <th>Nama</th>
                 <th>Email</th>
                 <th>Kelas</th>
@@ -150,8 +350,20 @@ Seluruh riwayat pengumpulan tugas dan progres membaca santri ini juga akan dihap
             <tbody>
               {list.map((s) => {
                 const isBusy = busyId === s.id
+                const isChecked = selectedSet.has(s.id)
                 return (
-                  <tr key={s.id}>
+                  <tr
+                    key={s.id}
+                    style={{ background: isChecked ? '#f0fdfa' : undefined }}
+                  >
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => toggleSelectOne(s.id)}
+                        style={{ width: 'auto' }}
+                      />
+                    </td>
                     <td>
                       <b>{s.full_name}</b>
                     </td>
@@ -182,6 +394,15 @@ Seluruh riwayat pengumpulan tugas dan progres membaca santri ini juga akan dihap
                           onClick={() => openEditModal(s)}
                         >
                           Ubah Nama
+                        </button>
+                        <button
+                          type="button"
+                          className="small-button"
+                          disabled={isBusy}
+                          onClick={() => handleResetPassword(s)}
+                          title="Kirim email tautan atur ulang kata sandi"
+                        >
+                          Reset Sandi
                         </button>
                         <button
                           type="button"

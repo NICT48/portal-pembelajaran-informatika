@@ -14,13 +14,14 @@ import type { Assignment, ClassRoom, Material, Profile, Submission } from './lib
 import AuthPage from './pages/AuthPage'
 import Shell from './components/Shell'
 import Dashboard from './pages/Dashboard'
-import { Loader, Notice } from './components/UI'
+import { Field, Loader, Modal, Notice } from './components/UI'
 
 // Code Splitting: halaman berat hanya diunduh saat menu dibuka
 const UsersPage = lazy(() => import('./pages/UsersPage'))
 const ClassesPage = lazy(() => import('./pages/ClassesPage'))
 const MaterialsPage = lazy(() => import('./pages/MaterialsPage'))
 const AssignmentsPage = lazy(() => import('./pages/AssignmentsPage'))
+const QuizzesPage = lazy(() => import('./pages/QuizzesPage'))
 const SubmissionsPage = lazy(() => import('./pages/SubmissionsPage'))
 const StoragePage = lazy(() => import('./pages/StoragePage'))
 
@@ -36,6 +37,11 @@ export default function App() {
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [submissions, setSubmissions] = useState<Submission[]>([])
   const [readingProgress, setReadingProgress] = useState<ReadingProgress[]>([])
+
+  // Modal atur ulang kata sandi setelah klik tautan recovery email
+  const [recoveryOpen, setRecoveryOpen] = useState(false)
+  const [newPassword, setNewPassword] = useState('')
+  const [savingPassword, setSavingPassword] = useState(false)
 
   const currentPageRef = useRef(page)
   useEffect(() => {
@@ -175,7 +181,12 @@ export default function App() {
       setSession(data.session)
       setLoading(false)
     })
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      setSession(s)
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecoveryOpen(true)
+      }
+    })
     return () => data.subscription.unsubscribe()
   }, [])
 
@@ -189,6 +200,29 @@ export default function App() {
       setLoading(false)
     }
   }, [session, reload])
+
+  async function handleUpdateRecoveredPassword(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (savingPassword) return
+    if (newPassword.trim().length < 6) {
+      alert('Kata sandi baru minimal 6 karakter.')
+      return
+    }
+    setSavingPassword(true)
+    try {
+      const { error: updErr } = await supabase.auth.updateUser({
+        password: newPassword.trim(),
+      })
+      if (updErr) throw updErr
+      setRecoveryOpen(false)
+      setNewPassword('')
+      alert('Kata sandi baru berhasil disimpan!')
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal memperbarui kata sandi.')
+    } finally {
+      setSavingPassword(false)
+    }
+  }
 
   if (loading && !profile) return <Loader />
   if (!session) return <AuthPage />
@@ -252,6 +286,9 @@ export default function App() {
       />
     )
   }
+  if (page === 'Kuis') {
+    content = <QuizzesPage profile={profile} classes={classes} />
+  }
   if (page === 'Pengumpulan' || page === 'Pengumpulan Saya') {
     content = (
       <SubmissionsPage
@@ -277,6 +314,27 @@ export default function App() {
     <Shell profile={profile} page={page} setPage={navigateTo}>
       {error && <Notice text={error} />}
       <Suspense fallback={<Loader />}>{content}</Suspense>
+
+      {recoveryOpen && (
+        <Modal title="Buat Kata Sandi Baru" onClose={() => !savingPassword && setRecoveryOpen(false)}>
+          <form onSubmit={handleUpdateRecoveredPassword}>
+            <Field label="Kata Sandi Baru (minimal 6 karakter)">
+              <input
+                type="password"
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Masukkan kata sandi baru..."
+                autoFocus
+                required
+              />
+            </Field>
+            <button className="primary full" disabled={savingPassword}>
+              {savingPassword ? 'Menyimpan...' : 'Simpan Kata Sandi Baru'}
+            </button>
+          </form>
+        </Modal>
+      )}
     </Shell>
   )
 }

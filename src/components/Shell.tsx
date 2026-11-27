@@ -2,8 +2,8 @@ import { useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Profile } from '../lib/types'
 
-const teacher = ['Beranda', 'Pengguna', 'Kelas', 'Materi PDF', 'Tugas', 'Pengumpulan', 'Storage']
-const student = ['Beranda', 'Materi', 'Tugas Saya', 'Pengumpulan Saya']
+const teacher = ['Beranda', 'Pengguna', 'Kelas', 'Materi PDF', 'Tugas', 'Kuis', 'Pengumpulan', 'Storage']
+const student = ['Beranda', 'Materi', 'Tugas Saya', 'Kuis', 'Pengumpulan Saya']
 
 export default function Shell({
   profile,
