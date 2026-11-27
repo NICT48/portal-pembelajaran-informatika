@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
 import {
@@ -15,6 +15,7 @@ import AuthPage from './pages/AuthPage'
 import Shell from './components/Shell'
 import Dashboard from './pages/Dashboard'
 import { Field, Loader, Modal, Notice } from './components/UI'
+import { ToastProvider, useToast } from './components/Toast'
 
 // Code Splitting: halaman berat hanya diunduh saat menu dibuka
 const UsersPage = lazy(() => import('./pages/UsersPage'))
@@ -25,7 +26,8 @@ const QuizzesPage = lazy(() => import('./pages/QuizzesPage'))
 const SubmissionsPage = lazy(() => import('./pages/SubmissionsPage'))
 const StoragePage = lazy(() => import('./pages/StoragePage'))
 
-export default function App() {
+function PortalApp() {
+  const { toastSuccess, toastError } = useToast()
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [page, setPage] = useState('Beranda')
@@ -83,7 +85,6 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
 
-  // Pembaruan data parsial (Granular Reload) agar tidak menarik ulang semua tabel
   const reloadClasses = useCallback(async () => {
     try {
       setClasses(await listClasses())
@@ -201,11 +202,35 @@ export default function App() {
     }
   }, [session, reload])
 
+  // Hitung badge notifikasi untuk Sidebar (Guru & Santri)
+  const navBadges = useMemo<Record<string, number>>(() => {
+    if (!profile) return {}
+    if (profile.role === 'teacher') {
+      const pendingUsers = students.filter((s) => s.status === 'pending').length
+      const ungradedSubmissions = submissions.filter(
+        (sub) => sub.score === null || sub.score === undefined
+      ).length
+      return {
+        Pengguna: pendingUsers,
+        Pengumpulan: ungradedSubmissions,
+      }
+    }
+    const unreadMaterials = materials.filter(
+      (m) => readingProgress.find((rp) => rp.material_id === m.id)?.status !== 'completed'
+    ).length
+    const submittedIds = new Set(submissions.map((sub) => sub.assignment_id))
+    const pendingAssignments = assignments.filter((a) => !submittedIds.has(a.id)).length
+    return {
+      Materi: unreadMaterials,
+      'Tugas Saya': pendingAssignments,
+    }
+  }, [profile, students, submissions, materials, readingProgress, assignments])
+
   async function handleUpdateRecoveredPassword(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (savingPassword) return
     if (newPassword.trim().length < 6) {
-      alert('Kata sandi baru minimal 6 karakter.')
+      toastError('Kata sandi baru minimal 6 karakter.')
       return
     }
     setSavingPassword(true)
@@ -216,9 +241,9 @@ export default function App() {
       if (updErr) throw updErr
       setRecoveryOpen(false)
       setNewPassword('')
-      alert('Kata sandi baru berhasil disimpan!')
+      toastSuccess('Kata sandi baru berhasil disimpan!')
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal memperbarui kata sandi.')
+      toastError(err instanceof Error ? err.message : 'Gagal memperbarui kata sandi.')
     } finally {
       setSavingPassword(false)
     }
@@ -311,7 +336,7 @@ export default function App() {
   }
 
   return (
-    <Shell profile={profile} page={page} setPage={navigateTo}>
+    <Shell profile={profile} page={page} setPage={navigateTo} badges={navBadges}>
       {error && <Notice text={error} />}
       <Suspense fallback={<Loader />}>{content}</Suspense>
 
@@ -336,5 +361,13 @@ export default function App() {
         </Modal>
       )}
     </Shell>
+  )
+}
+
+export default function App() {
+  return (
+    <ToastProvider>
+      <PortalApp />
+    </ToastProvider>
   )
 }

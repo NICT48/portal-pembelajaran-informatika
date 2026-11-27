@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import type { ClassRoom, Material, Profile } from '../lib/types'
 import { createMaterial, deleteMaterial, signedUrl } from '../lib/api'
 import { Empty, Field, Modal, PageHead, fmt } from '../components/UI'
+import { ConfirmDialog, useToast } from '../components/Toast'
 import ReadingStatusBadge from '../components/ReadingStatusBadge'
 import {
   getMaterialStudentReadingDetails,
@@ -12,7 +13,6 @@ import {
   type TeacherReadingSummary,
 } from '../lib/readingProgress'
 
-// Lazy load penampil PDF agar mesin PDF.js hanya diunduh saat santri membuka materi
 const MaterialPdfReader = lazy(() => import('../components/MaterialPdfReader'))
 
 function formatDateTime(iso: string | null) {
@@ -32,7 +32,7 @@ function formatDateTime(iso: string | null) {
 
 function escapeCsvCell(value: string | number | null | undefined) {
   const str = value == null ? '' : String(value)
-  if (/[",\r\n]/.test(str)) {
+  if (str.includes('"') || str.includes(',') || str.includes('\r') || str.includes('\n')) {
     return `"${str.replace(/"/g, '""')}"`
   }
   return str
@@ -47,7 +47,8 @@ function downloadCsvFile(
     headers.map(escapeCsvCell).join(','),
     ...rows.map((row) => row.map(escapeCsvCell).join(',')),
   ]
-  const csvContent = '\uFEFF' + lines.join('\r\n')
+  const bom = String.fromCharCode(0xfeff)
+  const csvContent = bom + lines.join('\r\n')
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -59,7 +60,7 @@ function downloadCsvFile(
   URL.revokeObjectURL(url)
 }
 
-const URL_CACHE_TTL_MS = 45 * 60 * 1000 // 45 menit sebelum signed URL disegarkan
+const URL_CACHE_TTL_MS = 45 * 60 * 1000
 
 type OverlayType = 'viewer' | 'summary' | 'upload'
 
@@ -78,16 +79,15 @@ export default function MaterialsPage({
   readingProgress?: ReadingProgress[]
   onReadingProgressChanged?: (item: ReadingProgress) => void
 }) {
+  const { toastSuccess, toastError } = useToast()
   const [open, setOpen] = useState(false)
   const [viewer, setViewer] = useState<{ material: Material; url: string } | null>(null)
   const [openingId, setOpeningId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<Material | null>(null)
 
-  // Cache signed URL & deduplikasi permintaan yang sedang berjalan (background prefetch)
   const urlCacheRef = useRef<Map<string, { url: string; expiresAt: number }>>(new Map())
   const pendingUrlRef = useRef<Map<string, Promise<string>>>(new Map())
-
-  // Integrasi tombol Back HP Android untuk menutup pembaca PDF & modal
   const activeOverlayRef = useRef<OverlayType | null>(null)
 
   const pushOverlayHistory = useCallback((overlay: OverlayType) => {
@@ -133,7 +133,6 @@ export default function MaterialsPage({
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
 
-  // State khusus Guru untuk rekap progres baca santri
   const [summaries, setSummaries] = useState<TeacherReadingSummary[]>([])
   const [summaryModal, setSummaryModal] = useState<Material | null>(null)
   const [studentDetails, setStudentDetails] = useState<StudentReadingDetail[]>([])
@@ -168,7 +167,6 @@ export default function MaterialsPage({
     return request
   }, [])
 
-  // Hangatkan cache worker PDF.js khusus untuk santri di latar belakang
   useEffect(() => {
     if (profile.role !== 'student') return
     import('react-pdf')
@@ -181,7 +179,6 @@ export default function MaterialsPage({
       .catch(() => {})
   }, [profile.role])
 
-  // Background prefetch signed URL khusus santri untuk materi yang belum selesai dibaca
   useEffect(() => {
     if (profile.role !== 'student' || materials.length === 0) return
     let cancelled = false
@@ -222,7 +219,7 @@ export default function MaterialsPage({
       const data = await getTeacherReadingSummary()
       setSummaries(data)
     } catch {
-      // Abaikan diam-diam jika view belum tersedia
+      // Abaikan jika view belum tersedia
     }
   }, [profile.role])
 
@@ -262,7 +259,10 @@ export default function MaterialsPage({
         teacherId: profile.id,
       })
       closeOverlay('upload')
+      toastSuccess('Materi PDF berhasil diunggah.')
       reload()
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Gagal mengunggah materi PDF.')
     } finally {
       setBusy(false)
     }
@@ -284,7 +284,9 @@ export default function MaterialsPage({
       pushOverlayHistory('viewer')
       setViewer({ material: m, url })
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal membuka materi. Periksa koneksi internet Anda.')
+      toastError(
+        err instanceof Error ? err.message : 'Gagal membuka materi. Periksa koneksi internet Anda.'
+      )
     } finally {
       setOpeningId(null)
     }
@@ -346,7 +348,7 @@ export default function MaterialsPage({
         text={
           profile.role === 'teacher'
             ? 'Unggah PDF dan pantau status selesai membaca santri.'
-            : 'Baca materi yang ditujukan untuk kelas Anda.'
+            : 'Baca materi yang ditujukan untuk kelas Anda dan pantau progres bacaan.'
         }
         action={
           profile.role === 'teacher' ? (
@@ -374,42 +376,69 @@ export default function MaterialsPage({
             const totalTarget = matSummaries.reduce((sum, s) => sum + s.target_students, 0)
             const isOpening = openingId === m.id
 
+            const myProg =
+              profile.role === 'student'
+                ? readingProgress.find((item) => item.material_id === m.id)
+                : undefined
+            const pct =
+              myProg?.status === 'completed'
+                ? 100
+                : Math.min(100, Math.max(0, Math.round(myProg?.progress_percent || 0)))
+
+            const teacherPct =
+              totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0
+
             return (
               <article className="card" key={m.id}>
                 <div className="pdf-icon">PDF</div>
-                <span className="pill">{m.chapter || 'Materi'}</span>
-                {profile.role === 'student' && (
-                  <ReadingStatusBadge
-                    progress={readingProgress.find((item) => item.material_id === m.id)}
-                  />
-                )}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                  <span className="pill">{m.chapter || 'Materi'}</span>
+                  {profile.role === 'student' && <ReadingStatusBadge progress={myProg} />}
+                </div>
                 <h3>{m.title}</h3>
                 <p>{m.description}</p>
                 <small>
                   {m.file_name} · {m.file_size ? fmt(Math.round(m.file_size / 1024)) + ' KB' : '-'}
                 </small>
 
+                {/* Progress Bar Visual untuk Santri */}
+                {profile.role === 'student' && (
+                  <div className="card-progress-wrap">
+                    <div className="card-progress-meta">
+                      <span>Progres Membaca</span>
+                      <b>{pct}%</b>
+                    </div>
+                    <div className="card-progress-track">
+                      <span
+                        className={`card-progress-fill ${pct === 100 ? 'done' : ''}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Progress Bar & Ringkasan Baca untuk Guru */}
                 {profile.role === 'teacher' && (
-                  <div
-                    style={{
-                      marginTop: '10px',
-                      padding: '8px 10px',
-                      borderRadius: '8px',
-                      background: '#f8fafc',
-                      border: '1px solid #e2e8f0',
-                      fontSize: '0.85rem',
-                    }}
-                  >
-                    <div style={{ fontWeight: 600, color: '#0f766e' }}>
-                      ✓ Selesai membaca: {totalCompleted} / {totalTarget} santri
+                  <div className="sub-panel" style={{ marginTop: '10px', marginBottom: 0 }}>
+                    <div className="card-progress-meta">
+                      <span style={{ fontWeight: 600, color: '#0f766e' }}>
+                        ✓ Selesai: {totalCompleted} / {totalTarget} santri
+                      </span>
+                      <b>{teacherPct}%</b>
+                    </div>
+                    <div className="card-progress-track" style={{ margin: '6px 0' }}>
+                      <span
+                        className="card-progress-fill done"
+                        style={{ width: `${teacherPct}%` }}
+                      />
                     </div>
                     {totalReading > 0 && (
-                      <div style={{ color: '#b45309', fontSize: '0.8rem', marginTop: '2px' }}>
+                      <div style={{ color: '#b45309', fontSize: '0.8rem' }}>
                         • {totalReading} santri sedang membaca
                       </div>
                     )}
                     {matSummaries.length > 0 && (
-                      <div style={{ color: '#475569', fontSize: '0.78rem', marginTop: '4px' }}>
+                      <div style={{ color: '#64748b', fontSize: '0.78rem', marginTop: '3px' }}>
                         {matSummaries
                           .map((s) => `${s.class_name} (${s.completed_students}/${s.target_students})`)
                           .join(' · ')}
@@ -429,8 +458,10 @@ export default function MaterialsPage({
                     {isOpening
                       ? 'Membuka...'
                       : profile.role === 'student'
-                        ? 'Baca Materi'
-                        : 'Pratinjau'}
+                        ? pct === 100
+                          ? '📖 Baca Ulang'
+                          : '📖 Baca Materi'
+                        : '👁 Pratinjau'}
                   </button>
                   {profile.role === 'teacher' && (
                     <button onClick={() => openReadingSummary(m, true)}>
@@ -438,15 +469,7 @@ export default function MaterialsPage({
                     </button>
                   )}
                   {profile.role === 'teacher' && (
-                    <button
-                      className="danger"
-                      onClick={async () => {
-                        if (confirm('Hapus materi ini?')) {
-                          await deleteMaterial(m)
-                          reload()
-                        }
-                      }}
-                    >
+                    <button className="danger" onClick={() => setDeleteTarget(m)}>
                       Hapus
                     </button>
                   )}
@@ -563,92 +586,42 @@ export default function MaterialsPage({
               </div>
             </div>
 
-            {detailsError && (
-              <p style={{ color: '#b91c1c', margin: 0 }}>{detailsError}</p>
-            )}
+            {detailsError && <p style={{ color: '#b91c1c', margin: 0 }}>{detailsError}</p>}
 
             {loadingDetails ? (
               <p>Memuat daftar progres santri...</p>
             ) : filteredDetails.length === 0 ? (
               <Empty text="Tidak ada data santri pada filter ini." />
             ) : (
-              <div style={{ overflowX: 'auto', maxHeight: '380px' }}>
-                <table
-                  style={{
-                    width: '100%',
-                    borderCollapse: 'collapse',
-                    fontSize: '0.88rem',
-                  }}
-                >
+              <div className="table-wrap" style={{ maxHeight: '380px' }}>
+                <table>
                   <thead>
-                    <tr
-                      style={{
-                        textAlign: 'left',
-                        borderBottom: '2px solid #e2e8f0',
-                        background: '#f8fafc',
-                      }}
-                    >
-                      <th style={{ padding: '8px' }}>Nama Santri</th>
-                      <th style={{ padding: '8px' }}>Kelas</th>
-                      <th style={{ padding: '8px' }}>Status</th>
-                      <th style={{ padding: '8px' }}>Waktu</th>
+                    <tr>
+                      <th>Nama Santri</th>
+                      <th>Kelas</th>
+                      <th>Status</th>
+                      <th>Waktu</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredDetails.map((row) => (
-                      <tr
-                        key={row.student_id}
-                        style={{ borderBottom: '1px solid #e2e8f0' }}
-                      >
-                        <td style={{ padding: '8px', fontWeight: 500 }}>{row.full_name}</td>
-                        <td style={{ padding: '8px' }}>{row.class_name}</td>
-                        <td style={{ padding: '8px' }}>
+                      <tr key={row.student_id}>
+                        <td style={{ fontWeight: 600 }}>{row.full_name}</td>
+                        <td>{row.class_name}</td>
+                        <td>
                           {row.status === 'completed' && (
-                            <span
-                              style={{
-                                display: 'inline-block',
-                                padding: '2px 8px',
-                                borderRadius: '999px',
-                                background: '#dcfce7',
-                                color: '#166534',
-                                fontWeight: 600,
-                                fontSize: '0.8rem',
-                              }}
-                            >
-                              ✓ Selesai (100%)
-                            </span>
+                            <span className="status graded">✓ Selesai (100%)</span>
                           )}
                           {row.status === 'reading' && (
-                            <span
-                              style={{
-                                display: 'inline-block',
-                                padding: '2px 8px',
-                                borderRadius: '999px',
-                                background: '#fef3c7',
-                                color: '#92400e',
-                                fontWeight: 600,
-                                fontSize: '0.8rem',
-                              }}
-                            >
+                            <span className="status pending">
                               Sedang baca ({Math.round(row.progress_percent)}%)
                             </span>
                           )}
                           {row.status === 'not_started' && (
-                            <span
-                              style={{
-                                display: 'inline-block',
-                                padding: '2px 8px',
-                                borderRadius: '999px',
-                                background: '#f1f5f9',
-                                color: '#475569',
-                                fontSize: '0.8rem',
-                              }}
-                            >
-                              Belum dibaca
-                            </span>
+                            <span className="status">Belum dibaca</span>
                           )}
                         </td>
-                        <td style={{ padding: '8px', color: '#475569', fontSize: '0.8rem' }}>
+                        <td style={{ fontSize: '0.8rem' }}>
                           {row.status === 'completed'
                             ? formatDateTime(row.completed_at)
                             : row.status === 'reading'
@@ -697,6 +670,27 @@ export default function MaterialsPage({
           </a>
         </Modal>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Hapus Materi PDF"
+        message={`Hapus permanen materi "${deleteTarget?.title || ''}"?`}
+        confirmText="Hapus Materi"
+        danger
+        onConfirm={async () => {
+          const target = deleteTarget
+          setDeleteTarget(null)
+          if (!target) return
+          try {
+            await deleteMaterial(target)
+            toastSuccess('Materi PDF berhasil dihapus.')
+            reload()
+          } catch (err) {
+            toastError(err instanceof Error ? err.message : 'Gagal menghapus materi.')
+          }
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </>
   )
 }

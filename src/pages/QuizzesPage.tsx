@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ClassRoom, Profile } from '../lib/types'
 import {
   createQuizWithQuestions,
@@ -16,6 +16,7 @@ import {
   type QuizQuestion,
 } from '../lib/quizzes'
 import { date, Empty, Field, Modal, PageHead } from '../components/UI'
+import { ConfirmDialog, useToast } from '../components/Toast'
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D']
 
@@ -58,14 +59,17 @@ function downloadAttemptsCsv(quiz: Quiz, attempts: QuizAttempt[], classMap: Map<
     date(a.submitted_at),
   ])
 
+  const bom = String.fromCharCode(0xfeff)
   const csv =
-    '\uFEFF' +
+    bom +
     [headers, ...rows]
       .map((r) =>
         r
           .map((cell) => {
             const s = cell == null ? '' : String(cell)
-            return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+            return s.includes('"') || s.includes(',') || s.includes('\n') || s.includes('\r')
+              ? `"${s.replace(/"/g, '""')}"`
+              : s
           })
           .join(',')
       )
@@ -89,11 +93,21 @@ export default function QuizzesPage({
   profile: Profile
   classes: ClassRoom[]
 }) {
+  const { toastSuccess, toastError } = useToast()
   const isTeacher = profile.role === 'teacher'
   const [quizzes, setQuizzes] = useState<Quiz[]>([])
   const [attempts, setAttempts] = useState<QuizAttempt[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+
+  // State dialog konfirmasi modern
+  const [confirmState, setConfirmState] = useState<{
+    title: string
+    message: string
+    confirmText?: string
+    danger?: boolean
+    onConfirm: () => void
+  } | null>(null)
 
   // State Pembuatan Kuis (Guru)
   const [createOpen, setCreateOpen] = useState(false)
@@ -111,9 +125,11 @@ export default function QuizzesPage({
   // State Pengerjaan Kuis (Santri)
   const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(null)
   const [activeQuestions, setActiveQuestions] = useState<QuizQuestion[]>([])
+  const [currentQuestionIdx, setCurrentQuestionIdx] = useState<number>(0)
   const [studentAnswers, setStudentAnswers] = useState<Record<string, number>>({})
   const [secondsLeft, setSecondsLeft] = useState<number>(0)
   const [submittingQuiz, setSubmittingQuiz] = useState(false)
+  const questionRefs = useRef<Array<HTMLDivElement | null>>([])
 
   // State Review Hasil Kuis (Santri)
   const [reviewData, setReviewData] = useState<{
@@ -139,7 +155,7 @@ export default function QuizzesPage({
       setError(
         err instanceof Error
           ? err.message
-          : 'Gagal memuat data kuis. Pastikan skrip SQL Tahap 5 sudah dijalankan.'
+          : 'Gagal memuat data kuis. Pastikan tabel kuis sudah siap di Supabase.'
       )
     } finally {
       setLoading(false)
@@ -150,88 +166,118 @@ export default function QuizzesPage({
     loadAll()
   }, [loadAll])
 
-  // Kirim jawaban otomatis saat waktu kuis santri habis
-  const handleFinishStudentQuiz = useCallback(
-    async (autoSubmit = false) => {
-      if (!activeQuiz || submittingQuiz) return
-      if (!autoSubmit) {
-        const answeredCount = Object.keys(studentAnswers).length
-        const msg =
-          answeredCount < activeQuestions.length
-            ? `Baru ${answeredCount} dari ${activeQuestions.length} soal yang dijawab. Yakin ingin mengakhiri kuis sekarang?`
-            : 'Kirim seluruh jawaban kuis sekarang?'
-        if (!confirm(msg)) return
-      }
-
-      setSubmittingQuiz(true)
-      try {
-        let correctCount = 0
-        for (const q of activeQuestions) {
-          if (studentAnswers[q.id] === q.correct_index) {
-            correctCount += 1
-          }
+  const submitStudentAnswersNow = useCallback(async () => {
+    if (!activeQuiz || submittingQuiz) return
+    setSubmittingQuiz(true)
+    try {
+      let correctCount = 0
+      for (const q of activeQuestions) {
+        if (studentAnswers[q.id] === q.correct_index) {
+          correctCount += 1
         }
-        const total = activeQuestions.length
-        const score = total > 0 ? Math.round((correctCount / total) * 100) : 0
+      }
+      const total = activeQuestions.length
+      const score = total > 0 ? Math.round((correctCount / total) * 100) : 0
 
-        await submitQuizAttempt({
-          quiz_id: activeQuiz.id,
+      await submitQuizAttempt({
+        quiz_id: activeQuiz.id,
+        student_id: profile.id,
+        answers: studentAnswers,
+        score,
+        correct_count: correctCount,
+        total_questions: total,
+      })
+
+      const finishedQuiz = activeQuiz
+      const finishedQuestions = activeQuestions
+      const finishedAnswers = { ...studentAnswers }
+
+      setActiveQuiz(null)
+      setActiveQuestions([])
+      await loadAll()
+      toastSuccess(`Kuis selesai! Skor akhir Anda: ${score}`)
+
+      setReviewData({
+        quiz: finishedQuiz,
+        questions: finishedQuestions,
+        attempt: {
+          id: 'latest',
+          quiz_id: finishedQuiz.id,
           student_id: profile.id,
-          answers: studentAnswers,
+          answers: finishedAnswers,
           score,
           correct_count: correctCount,
           total_questions: total,
-        })
+          submitted_at: new Date().toISOString(),
+        },
+      })
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Gagal mengirim hasil kuis.')
+    } finally {
+      setSubmittingQuiz(false)
+    }
+  }, [
+    activeQuiz,
+    activeQuestions,
+    studentAnswers,
+    submittingQuiz,
+    profile.id,
+    loadAll,
+    toastSuccess,
+    toastError,
+  ])
 
-        const finishedQuiz = activeQuiz
-        const finishedQuestions = activeQuestions
-        const finishedAnswers = { ...studentAnswers }
-
-        setActiveQuiz(null)
-        setActiveQuestions([])
-        await loadAll()
-
-        setReviewData({
-          quiz: finishedQuiz,
-          questions: finishedQuestions,
-          attempt: {
-            id: 'latest',
-            quiz_id: finishedQuiz.id,
-            student_id: profile.id,
-            answers: finishedAnswers,
-            score,
-            correct_count: correctCount,
-            total_questions: total,
-            submitted_at: new Date().toISOString(),
-          },
-        })
-      } catch (err) {
-        alert(err instanceof Error ? err.message : 'Gagal mengirim hasil kuis.')
-      } finally {
-        setSubmittingQuiz(false)
+  const requestFinishStudentQuiz = useCallback(
+    (autoSubmit = false) => {
+      if (!activeQuiz || submittingQuiz) return
+      if (autoSubmit) {
+        submitStudentAnswersNow()
+        return
       }
+      const answeredCount = Object.keys(studentAnswers).length
+      const msg =
+        answeredCount < activeQuestions.length
+          ? `Baru ${answeredCount} dari ${activeQuestions.length} soal yang dijawab. Yakin ingin mengakhiri dan mengirim jawaban kuis sekarang?`
+          : `Seluruh ${activeQuestions.length} soal telah dijawab. Kirim jawaban sekarang untuk melihat skor?`
+
+      setConfirmState({
+        title: 'Kirim Jawaban Kuis',
+        message: msg,
+        confirmText: 'Kirim Jawaban',
+        onConfirm: () => {
+          setConfirmState(null)
+          submitStudentAnswersNow()
+        },
+      })
     },
-    [activeQuiz, activeQuestions, studentAnswers, submittingQuiz, profile.id, loadAll]
+    [activeQuiz, activeQuestions.length, studentAnswers, submittingQuiz, submitStudentAnswersNow]
   )
 
-  // Timer hitung mundur kuis santri
   useEffect(() => {
     if (!activeQuiz) return
     if (secondsLeft <= 0) {
-      handleFinishStudentQuiz(true)
+      requestFinishStudentQuiz(true)
       return
     }
     const timer = window.setInterval(() => {
       setSecondsLeft((prev) => prev - 1)
     }, 1000)
     return () => window.clearInterval(timer)
-  }, [activeQuiz, secondsLeft, handleFinishStudentQuiz])
+  }, [activeQuiz, secondsLeft, requestFinishStudentQuiz])
+
+  function jumpToQuestion(idx: number) {
+    setCurrentQuestionIdx(idx)
+    const el = questionRefs.current[idx]
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }
+  }
 
   function handleImportCsvText(textToParse: string) {
     const parsed = parseQuestionsCsv(textToParse)
     if (parsed.length === 0) {
-      alert(
-        'Format CSV tidak dikenali atau kosong. Pastikan setiap baris memiliki 6 kolom: Pertanyaan, Opsi A, Opsi B, Opsi C, Opsi D, Kunci (A/B/C/D).'
+      toastError(
+        'Format CSV tidak dikenali. Gunakan 6 kolom: Pertanyaan, Opsi A, Opsi B, Opsi C, Opsi D, Kunci (A/B/C/D).'
       )
       return
     }
@@ -240,7 +286,7 @@ export default function QuizzesPage({
       return [...nonEmpty, ...parsed]
     })
     setCsvText('')
-    alert(`Berhasil mengimpor ${parsed.length} butir soal ke daftar soal kuis.`)
+    toastSuccess(`Berhasil mengimpor ${parsed.length} butir soal ke daftar soal kuis.`)
   }
 
   async function handleCsvFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -262,7 +308,7 @@ export default function QuizzesPage({
     )
 
     if (validQuestions.length === 0) {
-      alert('Isi minimal 1 soal lengkap beserta keempat pilihan jawaban A, B, C, dan D.')
+      toastError('Isi minimal 1 soal lengkap beserta keempat pilihan jawaban A, B, C, dan D.')
       return
     }
 
@@ -294,9 +340,10 @@ export default function QuizzesPage({
       setCreateOpen(false)
       setDraftQuestions([emptyDraftQuestion()])
       setCsvText('')
+      toastSuccess(`Kuis "${title}" (${validQuestions.length} soal) berhasil disimpan.`)
       await loadAll()
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal menyimpan kuis.')
+      toastError(err instanceof Error ? err.message : 'Gagal menyimpan kuis.')
     } finally {
       setSavingQuiz(false)
     }
@@ -308,7 +355,7 @@ export default function QuizzesPage({
     try {
       setPreviewQuestions(await listQuizQuestions(q.id))
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal memuat soal kuis.')
+      toastError(err instanceof Error ? err.message : 'Gagal memuat soal kuis.')
     } finally {
       setLoadingModal(false)
     }
@@ -320,41 +367,42 @@ export default function QuizzesPage({
     try {
       setResultsAttempts(await listQuizAttempts(q.id))
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal memuat hasil nilai kuis.')
+      toastError(err instanceof Error ? err.message : 'Gagal memuat hasil nilai kuis.')
     } finally {
       setLoadingModal(false)
     }
   }
 
-  async function handleStartQuiz(q: Quiz) {
+  function handleStartQuiz(q: Quiz) {
     if (q.due_at && Date.now() > new Date(q.due_at).getTime()) {
-      alert('Maaf, batas waktu pengerjaan kuis ini sudah berakhir.')
+      toastError('Maaf, batas waktu pengerjaan kuis ini sudah berakhir.')
       return
     }
-    const ok = confirm(
-      `Mulai kuis "${q.title}"?
-
-• Durasi pengerjaan: ${q.duration_minutes} menit
-• Nilai langsung keluar otomatis setelah selesai.`
-    )
-    if (!ok) return
-
-    setLoadingModal(true)
-    try {
-      const qs = await listQuizQuestions(q.id)
-      if (qs.length === 0) {
-        alert('Kuis ini belum memiliki butir soal.')
-        return
-      }
-      setStudentAnswers({})
-      setActiveQuestions(qs)
-      setSecondsLeft(q.duration_minutes * 60)
-      setActiveQuiz(q)
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal memuat soal kuis.')
-    } finally {
-      setLoadingModal(false)
-    }
+    setConfirmState({
+      title: 'Mulai Mengerjakan Kuis',
+      message: `Mulai kuis "${q.title}"?\n\n• Durasi pengerjaan: ${q.duration_minutes} menit\n• Nilai langsung keluar otomatis setelah selesai.`,
+      confirmText: 'Mulai Sekarang',
+      onConfirm: async () => {
+        setConfirmState(null)
+        setLoadingModal(true)
+        try {
+          const qs = await listQuizQuestions(q.id)
+          if (qs.length === 0) {
+            toastError('Kuis ini belum memiliki butir soal.')
+            return
+          }
+          setStudentAnswers({})
+          setCurrentQuestionIdx(0)
+          setActiveQuestions(qs)
+          setSecondsLeft(q.duration_minutes * 60)
+          setActiveQuiz(q)
+        } catch (err) {
+          toastError(err instanceof Error ? err.message : 'Gagal memuat soal kuis.')
+        } finally {
+          setLoadingModal(false)
+        }
+      },
+    })
   }
 
   async function handleReviewAttempt(q: Quiz, attempt: QuizAttempt) {
@@ -363,7 +411,7 @@ export default function QuizzesPage({
       const qs = await listQuizQuestions(q.id)
       setReviewData({ quiz: q, attempt, questions: qs })
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal membuka pembahasan hasil kuis.')
+      toastError(err instanceof Error ? err.message : 'Gagal membuka pembahasan hasil kuis.')
     } finally {
       setLoadingModal(false)
     }
@@ -444,13 +492,24 @@ export default function QuizzesPage({
                         📊 Hasil ({quizAttemptsCount})
                       </button>
                       <button type="button" onClick={() => handleOpenPreview(q)}>
-                        👁️ Soal
+                        👁 Soal
                       </button>
                       <button
                         type="button"
                         onClick={async () => {
-                          await toggleQuizPublished(q.id, !q.is_published)
-                          loadAll()
+                          try {
+                            await toggleQuizPublished(q.id, !q.is_published)
+                            toastSuccess(
+                              !q.is_published
+                                ? 'Kuis berhasil diterbitkan ke santri.'
+                                : 'Kuis disembunyikan ke mode draf.'
+                            )
+                            loadAll()
+                          } catch (err) {
+                            toastError(
+                              err instanceof Error ? err.message : 'Gagal mengubah status kuis.'
+                            )
+                          }
                         }}
                       >
                         {q.is_published ? 'Sembunyikan' : 'Terbitkan'}
@@ -458,11 +517,26 @@ export default function QuizzesPage({
                       <button
                         type="button"
                         className="danger"
-                        onClick={async () => {
-                          if (!confirm(`Hapus permanen kuis "${q.title}" beserta nilainya?`)) return
-                          await deleteQuiz(q.id)
-                          loadAll()
-                        }}
+                        onClick={() =>
+                          setConfirmState({
+                            title: 'Hapus Kuis Permanen',
+                            message: `Hapus permanen kuis "${q.title}" beserta seluruh soal dan nilai santri?`,
+                            confirmText: 'Hapus Kuis',
+                            danger: true,
+                            onConfirm: async () => {
+                              setConfirmState(null)
+                              try {
+                                await deleteQuiz(q.id)
+                                toastSuccess('Kuis berhasil dihapus.')
+                                loadAll()
+                              } catch (err) {
+                                toastError(
+                                  err instanceof Error ? err.message : 'Gagal menghapus kuis.'
+                                )
+                              }
+                            },
+                          })
+                        }
                       >
                         Hapus
                       </button>
@@ -507,7 +581,11 @@ export default function QuizzesPage({
         <Modal title="Buat Kuis Pilihan Ganda" onClose={() => !savingQuiz && setCreateOpen(false)}>
           <form onSubmit={handleCreateQuiz}>
             <Field label="Judul Kuis">
-              <input name="title" placeholder="Contoh: Ulangan Harian Bab 1 — Berpikir Komputasional" required />
+              <input
+                name="title"
+                placeholder="Contoh: Ulangan Harian Bab 1 — Berpikir Komputasional"
+                required
+              />
             </Field>
             <Field label="Deskripsi / Petunjuk (Opsional)">
               <textarea name="description" rows={2} placeholder="Petunjuk singkat pengerjaan kuis..." />
@@ -551,15 +629,7 @@ export default function QuizzesPage({
             </label>
 
             {/* Panel Impor Cepat CSV */}
-            <div
-              style={{
-                padding: '12px',
-                borderRadius: '10px',
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                marginBottom: '14px',
-              }}
-            >
+            <div className="sub-panel">
               <div
                 style={{
                   display: 'flex',
@@ -631,15 +701,7 @@ export default function QuizzesPage({
                 }}
               >
                 {draftQuestions.map((dq, qIdx) => (
-                  <div
-                    key={qIdx}
-                    style={{
-                      padding: '12px',
-                      borderRadius: '10px',
-                      border: '1px solid #cbd5e1',
-                      background: '#ffffff',
-                    }}
-                  >
+                  <div key={qIdx} className="question-box">
                     <div
                       style={{
                         display: 'flex',
@@ -749,15 +811,7 @@ export default function QuizzesPage({
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '460px', overflowY: 'auto' }}>
               {previewQuestions.map((q, idx) => (
-                <div
-                  key={q.id}
-                  style={{
-                    padding: '12px',
-                    borderRadius: '10px',
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                  }}
-                >
+                <div key={q.id} className="sub-panel" style={{ marginBottom: 0 }}>
                   <b>
                     {idx + 1}. {q.question_text}
                   </b>
@@ -767,7 +821,7 @@ export default function QuizzesPage({
                         key={oIdx}
                         style={{
                           fontWeight: oIdx === q.correct_index ? 700 : 400,
-                          color: oIdx === q.correct_index ? '#0f766e' : '#334155',
+                          color: oIdx === q.correct_index ? '#0f766e' : undefined,
                         }}
                       >
                         {OPTION_LETTERS[oIdx]}. {opt} {oIdx === q.correct_index ? '✓ (Kunci)' : ''}
@@ -857,45 +911,62 @@ export default function QuizzesPage({
         </Modal>
       )}
 
-      {/* Modal Pengerjaan Kuis Interaktif (Santri) */}
+      {/* Modal Pengerjaan Kuis Interaktif dengan Palet Nomor Soal (Santri) */}
       {activeQuiz && (
         <Modal
           title={activeQuiz.title}
-          onClose={() => {
-            if (confirm('Keluar dari halaman kuis? Jawaban yang belum dikirim akan hilang.')) {
-              setActiveQuiz(null)
-            }
-          }}
+          onClose={() =>
+            setConfirmState({
+              title: 'Keluar dari Kuis?',
+              message: 'Jawaban yang belum dikirim akan hilang jika Anda menutup jendela kuis sekarang.',
+              confirmText: 'Tetap Keluar',
+              danger: true,
+              onConfirm: () => {
+                setConfirmState(null)
+                setActiveQuiz(null)
+              },
+            })
+          }
         >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '10px 12px',
-              borderRadius: '10px',
-              background: secondsLeft <= 60 ? '#fee2e2' : '#f0fdfa',
-              border: secondsLeft <= 60 ? '1px solid #fecaca' : '1px solid #99f6e4',
-              marginBottom: '12px',
-            }}
-          >
-            <span style={{ fontSize: '0.9rem' }}>
+          {/* Bar Status Timer & Jumlah Terjawab */}
+          <div className={`quiz-timer-bar ${secondsLeft <= 60 ? 'urgent' : ''}`}>
+            <span>
               Terjawab:{' '}
               <b>
-                {Object.keys(studentAnswers).length}/{activeQuestions.length}
+                {Object.keys(studentAnswers).length} / {activeQuestions.length}
               </b>
             </span>
-            <b style={{ color: secondsLeft <= 60 ? '#b91c1c' : '#0f766e', fontSize: '1rem' }}>
-              ⏱ Sisa Waktu: {formatSeconds(secondsLeft)}
-            </b>
+            <b>⏱ Sisa Waktu: {formatSeconds(secondsLeft)}</b>
           </div>
 
+          {/* Palet Navigasi Nomor Soal */}
+          <div className="quiz-nav-palette" aria-label="Navigasi nomor soal">
+            {activeQuestions.map((q, idx) => {
+              const isAnswered = typeof studentAnswers[q.id] === 'number'
+              const isCurrent = currentQuestionIdx === idx
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => jumpToQuestion(idx)}
+                  className={`quiz-num-btn ${isAnswered ? 'answered' : ''} ${
+                    isCurrent ? 'current' : ''
+                  }`}
+                  title={`Soal nomor ${idx + 1}${isAnswered ? ' (Sudah dijawab)' : ' (Belum dijawab)'}`}
+                >
+                  {idx + 1}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Daftar Soal dengan Kartu Opsi Interaktif */}
           <div
             style={{
               display: 'flex',
               flexDirection: 'column',
               gap: '14px',
-              maxHeight: '420px',
+              maxHeight: '390px',
               overflowY: 'auto',
               paddingRight: '4px',
               marginBottom: '14px',
@@ -904,46 +975,40 @@ export default function QuizzesPage({
             {activeQuestions.map((q, idx) => (
               <div
                 key={q.id}
-                style={{
-                  padding: '12px',
-                  borderRadius: '10px',
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
+                ref={(el) => {
+                  questionRefs.current[idx] = el
                 }}
+                onClick={() => setCurrentQuestionIdx(idx)}
+                className={`quiz-question-card ${currentQuestionIdx === idx ? 'focused' : ''}`}
               >
-                <p style={{ margin: '0 0 8px', fontWeight: 600 }}>
-                  {idx + 1}. {q.question_text}
+                <div className="quiz-q-head">
+                  <span className="pill">Soal {idx + 1}</span>
+                  {typeof studentAnswers[q.id] === 'number' && (
+                    <span className="status graded">Terjawab</span>
+                  )}
+                </div>
+                <p style={{ margin: '8px 0 12px', fontWeight: 700, lineHeight: 1.55 }}>
+                  {q.question_text}
                 </p>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div className="quiz-options-grid">
                   {q.options.map((opt, oIdx) => {
                     const checked = studentAnswers[q.id] === oIdx
                     return (
                       <label
                         key={oIdx}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px',
-                          padding: '8px 10px',
-                          borderRadius: '8px',
-                          border: checked ? '1px solid #0f766e' : '1px solid #e2e8f0',
-                          background: checked ? '#f0fdfa' : '#f8fafc',
-                          cursor: 'pointer',
-                          fontSize: '0.92rem',
-                        }}
+                        className={`quiz-option-card ${checked ? 'selected' : ''}`}
                       >
                         <input
                           type="radio"
                           name={`ans_${q.id}`}
                           checked={checked}
-                          onChange={() =>
+                          onChange={() => {
+                            setCurrentQuestionIdx(idx)
                             setStudentAnswers((prev) => ({ ...prev, [q.id]: oIdx }))
-                          }
-                          style={{ width: 'auto' }}
+                          }}
                         />
-                        <span>
-                          <b>{OPTION_LETTERS[oIdx]}.</b> {opt}
-                        </span>
+                        <span className="quiz-option-letter">{OPTION_LETTERS[oIdx]}</span>
+                        <span className="quiz-option-text">{opt}</span>
                       </label>
                     )
                   })}
@@ -956,7 +1021,7 @@ export default function QuizzesPage({
             type="button"
             className="primary full"
             disabled={submittingQuiz}
-            onClick={() => handleFinishStudentQuiz(false)}
+            onClick={() => requestFinishStudentQuiz(false)}
           >
             {submittingQuiz ? 'Menghitung Nilai...' : 'Selesai & Kirim Jawaban'}
           </button>
@@ -970,24 +1035,13 @@ export default function QuizzesPage({
           onClose={() => setReviewData(null)}
         >
           <div
-            style={{
-              textAlign: 'center',
-              padding: '16px',
-              borderRadius: '12px',
-              background:
-                reviewData.attempt.score >= reviewData.quiz.passing_score ? '#f0fdfa' : '#fffbeb',
-              border:
-                reviewData.attempt.score >= reviewData.quiz.passing_score
-                  ? '1px solid #99f6e4'
-                  : '1px solid #fde68a',
-              marginBottom: '14px',
-            }}
+            className={`quiz-score-banner ${
+              reviewData.attempt.score >= reviewData.quiz.passing_score ? 'pass' : 'remedial'
+            }`}
           >
-            <small style={{ color: '#64748b' }}>Skor Akhir Anda</small>
-            <h2 style={{ margin: '4px 0', fontSize: '2rem', color: '#0f766e' }}>
-              {reviewData.attempt.score}
-            </h2>
-            <p style={{ margin: 0, fontSize: '0.9rem' }}>
+            <small>Skor Akhir Anda</small>
+            <h2>{reviewData.attempt.score}</h2>
+            <p>
               Benar <b>{reviewData.attempt.correct_count}</b> dari{' '}
               <b>{reviewData.attempt.total_questions}</b> soal ·{' '}
               <b>
@@ -1013,13 +1067,7 @@ export default function QuizzesPage({
               return (
                 <div
                   key={q.id}
-                  style={{
-                    padding: '10px 12px',
-                    borderRadius: '10px',
-                    background: isRight ? '#f0fdf4' : '#fef2f2',
-                    border: isRight ? '1px solid #bbf7d0' : '1px solid #fecaca',
-                    fontSize: '0.88rem',
-                  }}
+                  className={`quiz-review-item ${isRight ? 'right' : 'wrong'}`}
                 >
                   <b>
                     {idx + 1}. {q.question_text}
@@ -1034,7 +1082,7 @@ export default function QuizzesPage({
                     {isRight ? '✓' : '✗'}
                   </p>
                   {!isRight && (
-                    <p style={{ margin: '2px 0 0', color: '#166534' }}>
+                    <p style={{ margin: '2px 0 0', fontWeight: 600 }}>
                       Kunci Jawaban:{' '}
                       <b>
                         {OPTION_LETTERS[q.correct_index]}. {q.options[q.correct_index]}
@@ -1047,6 +1095,16 @@ export default function QuizzesPage({
           </div>
         </Modal>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title || ''}
+        message={confirmState?.message || ''}
+        confirmText={confirmState?.confirmText}
+        danger={confirmState?.danger}
+        onConfirm={() => confirmState?.onConfirm()}
+        onCancel={() => setConfirmState(null)}
+      />
     </>
   )
 }
