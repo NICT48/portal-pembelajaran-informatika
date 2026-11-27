@@ -30,6 +30,35 @@ function formatDateTime(iso: string | null) {
   }
 }
 
+function escapeCsvCell(value: string | number | null | undefined) {
+  const str = value == null ? '' : String(value)
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`
+  }
+  return str
+}
+
+function downloadCsvFile(
+  filename: string,
+  headers: string[],
+  rows: Array<Array<string | number | null | undefined>>
+) {
+  const lines = [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((row) => row.map(escapeCsvCell).join(',')),
+  ]
+  const csvContent = '\uFEFF' + lines.join('\r\n')
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+}
+
 const URL_CACHE_TTL_MS = 45 * 60 * 1000 // 45 menit sebelum signed URL disegarkan
 
 type OverlayType = 'viewer' | 'summary' | 'upload'
@@ -270,6 +299,46 @@ export default function MaterialsPage({
     ? summaries.filter((s) => s.material_id === summaryModal.id)
     : []
 
+  function exportReadingCsv() {
+    if (!summaryModal || filteredDetails.length === 0) return
+
+    const statusLabel = (st: ReadingStatus) => {
+      if (st === 'completed') return 'Selesai Membaca'
+      if (st === 'reading') return 'Sedang Membaca'
+      return 'Belum Dibaca'
+    }
+
+    const headers = [
+      'No',
+      'Nama Santri',
+      'Kelas',
+      'Status Membaca',
+      'Progres (%)',
+      'Halaman Terakhir',
+      'Total Halaman',
+      'Waktu',
+    ]
+
+    const rows = filteredDetails.map((row, index) => [
+      index + 1,
+      row.full_name,
+      row.class_name,
+      statusLabel(row.status),
+      Math.round(row.progress_percent),
+      row.current_page || 0,
+      row.total_pages ?? '-',
+      row.status === 'completed'
+        ? formatDateTime(row.completed_at)
+        : row.status === 'reading'
+          ? formatDateTime(row.last_read_at)
+          : '-',
+    ])
+
+    const safeTitle = summaryModal.title.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 40)
+    const dateStamp = new Date().toISOString().slice(0, 10)
+    downloadCsvFile(`rekap-baca-${safeTitle}-${dateStamp}.csv`, headers, rows)
+  }
+
   return (
     <>
       <PageHead
@@ -476,13 +545,22 @@ export default function MaterialsPage({
                 </button>
               </div>
 
-              <button
-                type="button"
-                disabled={loadingDetails}
-                onClick={() => openReadingSummary(summaryModal, false)}
-              >
-                {loadingDetails ? 'Memuat...' : '↻ Segarkan'}
-              </button>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                <button
+                  type="button"
+                  disabled={loadingDetails || filteredDetails.length === 0}
+                  onClick={exportReadingCsv}
+                >
+                  📥 Unduh CSV
+                </button>
+                <button
+                  type="button"
+                  disabled={loadingDetails}
+                  onClick={() => openReadingSummary(summaryModal, false)}
+                >
+                  {loadingDetails ? 'Memuat...' : '↻ Segarkan'}
+                </button>
+              </div>
             </div>
 
             {detailsError && (
