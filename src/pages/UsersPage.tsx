@@ -27,6 +27,13 @@ export default function UsersPage({
   const [savingName, setSavingName] = useState(false)
   const [editError, setEditError] = useState('')
 
+  // State modal atur ulang kata sandi langsung oleh Guru
+  const [resettingStudent, setResettingStudent] = useState<Profile | null>(null)
+  const [newStudentPassword, setNewStudentPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [savingPassword, setSavingPassword] = useState(false)
+  const [resetError, setResetError] = useState('')
+
   const list = useMemo(
     () =>
       students.filter((s) => {
@@ -120,31 +127,63 @@ export default function UsersPage({
     }
   }
 
-  async function handleResetPassword(s: Profile) {
-    if (busyId) return
-    const ok = confirm(
-      `Kirim tautan atur ulang kata sandi (Reset Password) ke email santri "${s.full_name}" (${s.email})?`
-    )
-    if (!ok) return
+  function openResetPasswordModal(s: Profile) {
+    setResettingStudent(s)
+    setNewStudentPassword('')
+    setShowPassword(true)
+    setResetError('')
+  }
 
-    setBusyId(s.id)
+  function generateRandomPassword() {
+    const num = Math.floor(1000 + Math.random() * 9000)
+    setNewStudentPassword(`santri${num}`)
+    setShowPassword(true)
+  }
+
+  async function handleCopyPassword() {
+    if (!newStudentPassword.trim()) return
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(s.email, {
-        redirectTo: window.location.origin,
+      await navigator.clipboard.writeText(newStudentPassword.trim())
+      alert('Kata sandi disalin ke clipboard!')
+    } catch {
+      // Abaikan jika browser membatasi clipboard otomatis
+    }
+  }
+
+  async function handleSaveStudentPassword(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!resettingStudent || savingPassword) return
+
+    const trimmed = newStudentPassword.trim()
+    if (trimmed.length < 6) {
+      setResetError('Kata sandi baru minimal harus 6 karakter.')
+      return
+    }
+
+    setSavingPassword(true)
+    setResetError('')
+    try {
+      const { error } = await supabase.rpc('teacher_reset_student_password', {
+        p_student_id: resettingStudent.id,
+        p_new_password: trimmed,
       })
       if (error) throw error
+
+      const targetName = resettingStudent.full_name
+      const targetEmail = resettingStudent.email
+      setResettingStudent(null)
+      setNewStudentPassword('')
       alert(
-        `Tautan atur ulang kata sandi berhasil dikirim ke ${s.email}.
-Minta santri membuka kotak masuk (atau folder Spam) emailnya lalu klik tautan tersebut untuk membuat sandi baru.`
+        `Kata sandi santri "${targetName}" (${targetEmail}) berhasil diubah.\n\nKata sandi baru: ${trimmed}\nSantri dapat langsung login menggunakan kata sandi baru tersebut.`
       )
     } catch (err) {
-      alert(
+      setResetError(
         err instanceof Error
           ? err.message
-          : 'Gagal mengirim tautan reset kata sandi.'
+          : 'Gagal mengatur ulang kata sandi. Pastikan skrip SQL teacher_reset_student_password sudah dijalankan di Supabase.'
       )
     } finally {
-      setBusyId(null)
+      setSavingPassword(false)
     }
   }
 
@@ -201,9 +240,7 @@ Minta santri membuka kotak masuk (atau folder Spam) emailnya lalu klik tautan te
   async function handleDeleteStudent(s: Profile) {
     if (busyId) return
     const ok = confirm(
-      `Hapus permanen akun santri "${s.full_name}" (${s.email})?
-
-Seluruh riwayat pengumpulan tugas dan progres membaca santri ini juga akan dihapus.`
+      `Hapus permanen akun santri "${s.full_name}" (${s.email})?\n\nSeluruh riwayat pengumpulan tugas dan progres membaca santri ini juga akan dihapus.`
     )
     if (!ok) return
 
@@ -230,7 +267,7 @@ Seluruh riwayat pengumpulan tugas dan progres membaca santri ini juga akan dihap
     <>
       <PageHead
         title="Manajemen Pengguna"
-        text="Setujui akun secara massal, tentukan kelas, kirim reset kata sandi, dan kelola akun Santri."
+        text="Setujui akun secara massal, tentukan kelas, atur ulang kata sandi secara langsung, dan kelola akun Santri."
       />
 
       <div className="filters">
@@ -256,7 +293,7 @@ Seluruh riwayat pengumpulan tugas dan progres membaca santri ini juga akan dihap
         </select>
       </div>
 
-      {/* Bilah Aksi Massal (Fitur 6) */}
+      {/* Bilah Aksi Massal */}
       {selectedIds.length > 0 && (
         <div
           style={{
@@ -399,8 +436,8 @@ Seluruh riwayat pengumpulan tugas dan progres membaca santri ini juga akan dihap
                           type="button"
                           className="small-button"
                           disabled={isBusy}
-                          onClick={() => handleResetPassword(s)}
-                          title="Kirim email tautan atur ulang kata sandi"
+                          onClick={() => openResetPasswordModal(s)}
+                          title="Atur ulang kata sandi santri secara langsung"
                         >
                           Reset Sandi
                         </button>
@@ -452,6 +489,76 @@ Seluruh riwayat pengumpulan tugas dan progres membaca santri ini juga akan dihap
             )}
             <button className="primary full" disabled={savingName}>
               {savingName ? 'Menyimpan...' : 'Simpan Perubahan'}
+            </button>
+          </form>
+        </Modal>
+      )}
+
+      {resettingStudent && (
+        <Modal
+          title="Atur Ulang Kata Sandi Santri"
+          onClose={() => !savingPassword && setResettingStudent(null)}
+        >
+          <form onSubmit={handleSaveStudentPassword}>
+            <Field label="Nama Santri">
+              <input value={resettingStudent.full_name} disabled />
+            </Field>
+            <Field label="Email Login">
+              <input value={resettingStudent.email} disabled />
+            </Field>
+            <Field label="Kata Sandi Baru (minimal 6 karakter)">
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  minLength={6}
+                  value={newStudentPassword}
+                  onChange={(e) => setNewStudentPassword(e.target.value)}
+                  placeholder="Ketik kata sandi baru santri..."
+                  autoFocus
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  style={{ whiteSpace: 'nowrap' }}
+                >
+                  {showPassword ? 'Sembunyikan' : 'Lihat'}
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+                <button
+                  type="button"
+                  className="small-button"
+                  onClick={() => {
+                    setNewStudentPassword('santri123')
+                    setShowPassword(true)
+                  }}
+                >
+                  Pakai: santri123
+                </button>
+                <button
+                  type="button"
+                  className="small-button"
+                  onClick={generateRandomPassword}
+                >
+                  Buat Sandi Acak
+                </button>
+                {newStudentPassword.trim().length >= 6 && (
+                  <button
+                    type="button"
+                    className="small-button"
+                    onClick={handleCopyPassword}
+                  >
+                    Salin Sandi
+                  </button>
+                )}
+              </div>
+            </Field>
+            {resetError && (
+              <p style={{ color: '#b91c1c', fontSize: '0.88rem', marginTop: 0 }}>{resetError}</p>
+            )}
+            <button className="primary full" disabled={savingPassword}>
+              {savingPassword ? 'Menyimpan Kata Sandi...' : 'Simpan Kata Sandi Baru'}
             </button>
           </form>
         </Modal>
