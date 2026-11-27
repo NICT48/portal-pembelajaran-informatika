@@ -211,6 +211,7 @@ export default function App() {
       materials={materials}
       assignments={assignments}
       submissions={submissions}
+      readingProgress={readingProgress}
       setPage={navigateTo}
     />
   )

@@ -1,4 +1,25 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Assignment, ClassRoom, Material, Profile, Submission } from '../lib/types'
+import type { ReadingProgress } from '../lib/readingProgress'
+import {
+  createAnnouncement,
+  deleteAnnouncement,
+  getClassLeaderboard,
+  listAnnouncements,
+  togglePinAnnouncement,
+  type Announcement,
+  type ClassLeaderboardRow,
+} from '../lib/announcements'
+import { date, Field, Modal } from '../components/UI'
+
+type SubmissionWithDue = Submission & {
+  is_late?: boolean | null
+  assignments?: {
+    title: string
+    maximum_score?: number
+    due_at?: string
+  }
+}
 
 export default function Dashboard({
   profile,
@@ -6,6 +27,7 @@ export default function Dashboard({
   materials,
   assignments,
   submissions,
+  readingProgress = [],
   setPage,
 }: {
   profile: Profile
@@ -13,9 +35,89 @@ export default function Dashboard({
   materials: Material[]
   assignments: Assignment[]
   submissions: Submission[]
+  readingProgress?: ReadingProgress[]
   setPage: (p: string) => void
 }) {
   const teacher = profile.role === 'teacher'
+  const [announcements, setAnnouncements] = useState<Announcement[]>([])
+  const [loadingAnn, setLoadingAnn] = useState(true)
+  const [annModal, setAnnModal] = useState(false)
+  const [savingAnn, setSavingAnn] = useState(false)
+  const [leaderboard, setLeaderboard] = useState<ClassLeaderboardRow[]>([])
+
+  const loadAnnouncements = useCallback(async () => {
+    setLoadingAnn(true)
+    try {
+      const rows = await listAnnouncements()
+      setAnnouncements(rows)
+    } catch {
+      // Abaikan diam-diam jika tabel announcements belum dibuat di SQL
+    } finally {
+      setLoadingAnn(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadAnnouncements()
+  }, [loadAnnouncements])
+
+  useEffect(() => {
+    if (teacher) return
+    getClassLeaderboard()
+      .then((rows) => setLeaderboard(rows))
+      .catch(() => {})
+  }, [teacher])
+
+  async function handleSaveAnnouncement(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (savingAnn) return
+    setSavingAnn(true)
+    try {
+      const f = new FormData(e.currentTarget)
+      const title = String(f.get('title') || '').trim()
+      const content = String(f.get('content') || '').trim()
+      const rawClass = String(f.get('class_id') || '')
+      const pinned = f.get('pinned') === 'on'
+
+      await createAnnouncement({
+        title,
+        content,
+        class_id: rawClass || null,
+        pinned,
+        created_by: profile.id,
+      })
+      setAnnModal(false)
+      await loadAnnouncements()
+    } catch (err) {
+      alert(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menerbitkan pengumuman. Pastikan skrip SQL Tahap 5 sudah dijalankan.'
+      )
+    } finally {
+      setSavingAnn(false)
+    }
+  }
+
+  async function handleTogglePin(ann: Announcement) {
+    try {
+      await togglePinAnnouncement(ann.id, !ann.pinned)
+      await loadAnnouncements()
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal mengubah status sematan.')
+    }
+  }
+
+  async function handleDeleteAnnouncement(ann: Announcement) {
+    if (!confirm(`Hapus pengumuman "${ann.title}"?`)) return
+    try {
+      await deleteAnnouncement(ann.id)
+      await loadAnnouncements()
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal menghapus pengumuman.')
+    }
+  }
+
   const pending = submissions.filter((s) => s.status !== 'graded').length
   const unsubmitted = assignments.filter(
     (a) => !submissions.some((s) => s.assignment_id === a.id)
@@ -35,6 +137,50 @@ export default function Dashboard({
         [submissions.filter((s) => s.status === 'graded').length, 'Sudah dinilai'],
       ]
 
+  // Statistik rapor singkat untuk Beranda Santri (Fitur 5)
+  const studentReport = useMemo(() => {
+    if (teacher) return null
+    const materialIds = new Set(materials.map((m) => m.id))
+    const completedMaterials = readingProgress.filter(
+      (p) => p.status === 'completed' && materialIds.has(p.material_id)
+    ).length
+    const readingPercent =
+      materials.length > 0 ? Math.round((completedMaterials / materials.length) * 100) : 0
+
+    const typedSubs = submissions as SubmissionWithDue[]
+    let onTimeCount = 0
+    let lateCount = 0
+    const gradedScores: number[] = []
+
+    for (const s of typedSubs) {
+      const dueStr = s.assignments?.due_at
+      const isLate =
+        s.is_late === true ||
+        (dueStr ? new Date(s.submitted_at).getTime() > new Date(dueStr).getTime() : false)
+      if (isLate) lateCount += 1
+      else onTimeCount += 1
+
+      if (s.status === 'graded' && typeof s.score === 'number') {
+        gradedScores.push(s.score)
+      }
+    }
+
+    const avgScore =
+      gradedScores.length > 0
+        ? (gradedScores.reduce((acc, v) => acc + v, 0) / gradedScores.length).toFixed(1)
+        : '-'
+
+    return {
+      completedMaterials,
+      totalMaterials: materials.length,
+      readingPercent,
+      onTimeCount,
+      lateCount,
+      avgScore,
+      gradedCount: gradedScores.length,
+    }
+  }, [teacher, materials, readingProgress, submissions])
+
   return (
     <>
       <div className="hero">
@@ -52,6 +198,132 @@ export default function Dashboard({
         <blockquote>“Ya Tuhanku, tambahkanlah kepadaku ilmu.” — QS. Taha: 114</blockquote>
       </div>
 
+      {/* Papan Pengumuman Kelas (Fitur 4) */}
+      {(teacher || announcements.length > 0) && (
+        <div
+          style={{
+            padding: '16px',
+            borderRadius: '12px',
+            background: '#ffffff',
+            border: '1px solid #e2e8f0',
+            marginBottom: '16px',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '8px',
+              marginBottom: announcements.length > 0 ? '12px' : 0,
+            }}
+          >
+            <div>
+              <h2 style={{ margin: 0, fontSize: '1.05rem' }}>📢 Papan Pengumuman Kelas</h2>
+              <small style={{ color: '#64748b' }}>
+                {teacher
+                  ? 'Sematkan jadwal ujian, tautan pertemuan, atau info penting untuk santri.'
+                  : 'Informasi dan pengumuman terbaru dari Guru.'}
+              </small>
+            </div>
+            {teacher && (
+              <button type="button" className="primary" onClick={() => setAnnModal(true)}>
+                + Buat Pengumuman
+              </button>
+            )}
+          </div>
+
+          {loadingAnn ? (
+            <small style={{ color: '#64748b' }}>Memuat pengumuman...</small>
+          ) : announcements.length === 0 ? (
+            teacher && (
+              <p style={{ margin: '10px 0 0', fontSize: '0.88rem', color: '#64748b' }}>
+                Belum ada pengumuman aktif. Klik <b>+ Buat Pengumuman</b> untuk menyampaikan info ke santri.
+              </p>
+            )
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {announcements.map((ann) => (
+                <div
+                  key={ann.id}
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: '10px',
+                    background: ann.pinned ? '#f0fdfa' : '#f8fafc',
+                    border: ann.pinned ? '1px solid #99f6e4' : '1px solid #e2e8f0',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    gap: '12px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: '220px' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '6px',
+                        alignItems: 'center',
+                        marginBottom: '4px',
+                      }}
+                    >
+                      {ann.pinned && (
+                        <span
+                          style={{
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            padding: '2px 8px',
+                            borderRadius: '999px',
+                            background: '#0f766e',
+                            color: '#ffffff',
+                          }}
+                        >
+                          📌 Disematkan
+                        </span>
+                      )}
+                      <span className="pill">
+                        {ann.classes?.name ? `Kelas ${ann.classes.name}` : 'Semua Kelas'}
+                      </span>
+                      <small style={{ color: '#64748b' }}>{date(ann.created_at)}</small>
+                    </div>
+                    <strong style={{ display: 'block', fontSize: '0.96rem', marginBottom: '4px' }}>
+                      {ann.title}
+                    </strong>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: '0.9rem',
+                        color: '#334155',
+                        whiteSpace: 'pre-line',
+                      }}
+                    >
+                      {ann.content}
+                    </p>
+                  </div>
+
+                  {teacher && (
+                    <div className="actions">
+                      <button type="button" onClick={() => handleTogglePin(ann)}>
+                        {ann.pinned ? 'Lepas' : '📌 Sematkan'}
+                      </button>
+                      <button
+                        type="button"
+                        className="danger"
+                        onClick={() => handleDeleteAnnouncement(ann)}
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="stat-grid">
         {stats.map(([v, l]) => (
           <div className="stat" key={String(l)}>
@@ -60,6 +332,152 @@ export default function Dashboard({
           </div>
         ))}
       </div>
+
+      {/* Kartu Rapor Singkat & Progres Belajar Santri (Fitur 5) */}
+      {!teacher && studentReport && (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+            gap: '16px',
+            marginTop: '16px',
+          }}
+        >
+          <div
+            style={{
+              padding: '16px',
+              borderRadius: '12px',
+              background: '#ffffff',
+              border: '1px solid #e2e8f0',
+            }}
+          >
+            <h2 style={{ margin: '0 0 10px', fontSize: '1.02rem' }}>📊 Rapor Belajar Saya</h2>
+
+            <div style={{ marginBottom: '12px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: '0.88rem',
+                  marginBottom: '4px',
+                }}
+              >
+                <span>Progres Membaca Materi</span>
+                <b>
+                  {studentReport.completedMaterials}/{studentReport.totalMaterials} (
+                  {studentReport.readingPercent}%)
+                </b>
+              </div>
+              <div
+                style={{
+                  width: '100%',
+                  height: '10px',
+                  borderRadius: '999px',
+                  background: '#e2e8f0',
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    width: `${studentReport.readingPercent}%`,
+                    height: '100%',
+                    background: '#0f766e',
+                  }}
+                />
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gap: '8px',
+                textAlign: 'center',
+                paddingTop: '8px',
+                borderTop: '1px solid #f1f5f9',
+              }}
+            >
+              <div>
+                <b style={{ display: 'block', fontSize: '1.1rem', color: '#0f766e' }}>
+                  {studentReport.avgScore}
+                </b>
+                <small style={{ color: '#64748b' }}>
+                  Rata-rata ({studentReport.gradedCount} nilai)
+                </small>
+              </div>
+              <div>
+                <b style={{ display: 'block', fontSize: '1.1rem', color: '#166534' }}>
+                  {studentReport.onTimeCount}
+                </b>
+                <small style={{ color: '#64748b' }}>Tepat waktu</small>
+              </div>
+              <div>
+                <b style={{ display: 'block', fontSize: '1.1rem', color: '#b45309' }}>
+                  {studentReport.lateCount}
+                </b>
+                <small style={{ color: '#64748b' }}>Terlambat</small>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap' }}>
+              <button type="button" onClick={() => setPage('Materi')}>
+                Lanjut Baca Materi →
+              </button>
+              <button type="button" onClick={() => setPage('Tugas Saya')}>
+                Cek Tugas →
+              </button>
+            </div>
+          </div>
+
+          {leaderboard.length > 0 && (
+            <div
+              style={{
+                padding: '16px',
+                borderRadius: '12px',
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+              }}
+            >
+              <h2 style={{ margin: '0 0 10px', fontSize: '1.02rem' }}>
+                🏆 5 Santri Teraktif di Kelas
+              </h2>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {leaderboard.map((row, idx) => {
+                  const isMe = row.student_id === profile.id
+                  return (
+                    <div
+                      key={row.student_id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '8px 10px',
+                        borderRadius: '8px',
+                        background: isMe ? '#f0fdfa' : '#f8fafc',
+                        border: isMe ? '1px solid #99f6e4' : '1px solid #e2e8f0',
+                        fontSize: '0.88rem',
+                      }}
+                    >
+                      <div>
+                        <b>
+                          #{idx + 1} {row.full_name} {isMe ? '(Saya)' : ''}
+                        </b>
+                        <small style={{ display: 'block', color: '#64748b' }}>
+                          {row.completed_materials} materi selesai · {row.submitted_assignments}{' '}
+                          tugas
+                        </small>
+                      </div>
+                      <span className="pill">
+                        {row.average_score > 0 ? `Rata-rata ${row.average_score}` : 'Aktif'}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {teacher && (
         <div className="quick">
@@ -79,6 +497,54 @@ export default function Dashboard({
             ))}
           </div>
         </div>
+      )}
+
+      {annModal && teacher && (
+        <Modal title="Buat Pengumuman Kelas" onClose={() => !savingAnn && setAnnModal(false)}>
+          <form onSubmit={handleSaveAnnouncement}>
+            <Field label="Judul Pengumuman">
+              <input
+                name="title"
+                placeholder="Contoh: Jadwal Praktik & Link Zoom Pertemuan"
+                required
+              />
+            </Field>
+            <Field label="Target Kelas">
+              <select name="class_id" defaultValue="">
+                <option value="">Semua Kelas</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Isi Pengumuman">
+              <textarea
+                name="content"
+                rows={4}
+                placeholder="Tulis informasi lengkap, jadwal, atau tautan di sini..."
+                required
+              />
+            </Field>
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                marginBottom: '12px',
+                fontSize: '0.9rem',
+                cursor: 'pointer',
+              }}
+            >
+              <input type="checkbox" name="pinned" defaultChecked style={{ width: 'auto' }} />
+              <span>Sematkan pengumuman di posisi paling atas</span>
+            </label>
+            <button className="primary full" disabled={savingAnn}>
+              {savingAnn ? 'Menerbitkan...' : 'Terbitkan Pengumuman'}
+            </button>
+          </form>
+        </Modal>
       )}
     </>
   )
