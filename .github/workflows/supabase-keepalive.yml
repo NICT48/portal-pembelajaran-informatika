@@ -13,24 +13,31 @@ jobs:
       - name: Ping Supabase REST API agar tidak auto-pause
         env:
           RAW_URL: ${{ secrets.SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
-          RAW_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY }}
+          RAW_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY || secrets.SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          # Bersihkan spasi berlebih dan garis miring di akhir URL
-          CLEAN_URL=$(echo "$RAW_URL" | tr -d '[:space:]' | sed 's:/*$::')
-          CLEAN_KEY=$(echo "$RAW_KEY" | tr -d '[:space:]')
+          CLEAN_URL=$(printf '%s' "$RAW_URL" | tr -d '[:space:]"'''' | sed -E 's/^(VITE_)?SUPABASE_URL=//' | sed 's:/*$::')
+          CLEAN_KEY=$(printf '%s' "$RAW_KEY" | tr -d '[:space:]"'''' | sed -E 's/^(VITE_)?SUPABASE_(ANON|PUBLISHABLE)_KEY=//')
 
           if [ -z "$CLEAN_URL" ] || [ -z "$CLEAN_KEY" ]; then
-            echo "Error: Secret SUPABASE_URL atau SUPABASE_ANON_KEY masih kosong atau belum diatur di GitHub Settings -> Secrets -> Actions."
+            echo "ERROR: Secret URL atau Key Supabase belum terbaca."
+            echo "Pastikan di GitHub Settings -> Secrets and variables -> Actions (bagian Repository secrets) terdapat:"
+            echo "1. SUPABASE_URL (atau VITE_SUPABASE_URL)"
+            echo "2. SUPABASE_ANON_KEY (atau VITE_SUPABASE_PUBLISHABLE_KEY)"
             exit 1
           fi
 
-          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
-            -H "apikey: $CLEAN_KEY" \
-            "$CLEAN_URL/rest/v1/")
+          # Kunci format baru (sb_publishable_...) wajib hanya memakai header apikey (tanpa Authorization Bearer)
+          if [[ "$CLEAN_KEY" == eyJ* ]]; then
+            HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}"               -H "apikey: $CLEAN_KEY"               -H "Authorization: Bearer $CLEAN_KEY"               "$CLEAN_URL/rest/v1/classes?select=id&limit=1")
+          else
+            HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}"               -H "apikey: $CLEAN_KEY"               "$CLEAN_URL/rest/v1/classes?select=id&limit=1")
+          fi
 
-          echo "Respons HTTP dari Supabase: $HTTP_STATUS"
-          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 400 ]; then
-            echo "Gagal menghubungi Supabase (HTTP $HTTP_STATUS). Periksa kembali nilai SUPABASE_URL dan SUPABASE_ANON_KEY."
+          echo "Respons HTTP query database Supabase: $HTTP_STATUS"
+
+          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+            echo "ERROR: Gagal menghubungi Supabase (HTTP $HTTP_STATUS)."
             exit 1
           fi
-          echo "Server Supabase aktif dan berhasil di-ping."
+
+          echo "SUKSES: Server & database Supabase aktif dan berhasil di-ping."
