@@ -204,26 +204,21 @@ function PortalApp() {
 
   // Hitung badge notifikasi untuk Sidebar (Guru & Santri)
   const navBadges = useMemo<Record<string, number>>(() => {
-    if (!profile) return {}
+    const badges: Record<string, number> = {}
+    if (!profile) return badges
     if (profile.role === 'teacher') {
-      const pendingUsers = students.filter((s) => s.status === 'pending').length
-      const ungradedSubmissions = submissions.filter(
+      badges.Pengguna = students.filter((s) => s.status === 'pending').length
+      badges.Pengumpulan = submissions.filter(
         (sub) => sub.score === null || sub.score === undefined
       ).length
-      return {
-        Pengguna: pendingUsers,
-        Pengumpulan: ungradedSubmissions,
-      }
+      return badges
     }
-    const unreadMaterials = materials.filter(
+    badges.Materi = materials.filter(
       (m) => readingProgress.find((rp) => rp.material_id === m.id)?.status !== 'completed'
     ).length
     const submittedIds = new Set(submissions.map((sub) => sub.assignment_id))
-    const pendingAssignments = assignments.filter((a) => !submittedIds.has(a.id)).length
-    return {
-      Materi: unreadMaterials,
-      'Tugas Saya': pendingAssignments,
-    }
+    badges['Tugas Saya'] = assignments.filter((a) => !submittedIds.has(a.id)).length
+    return badges
   }, [profile, students, submissions, materials, readingProgress, assignments])
 
   async function handleUpdateRecoveredPassword(e: React.FormEvent<HTMLFormElement>) {
