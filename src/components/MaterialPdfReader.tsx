@@ -24,6 +24,7 @@ export default function MaterialPdfReader({
 }) {
   const [totalPages, setTotalPages] = useState(0)
   const [page, setPage] = useState(initialProgress?.current_page || 1)
+  const [renderedPage, setRenderedPage] = useState(0)
   const [zoom, setZoom] = useState(1)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
@@ -63,6 +64,11 @@ export default function MaterialPdfReader({
     window.addEventListener('resize', updateWidth)
     return () => window.removeEventListener('resize', updateWidth)
   }, [])
+
+  // Reset status render saat URL berubah
+  useEffect(() => {
+    setRenderedPage(0)
+  }, [url])
 
   // Deteksi jika PDF belum selesai dimuat setelah 8 detik (jaringan lambat)
   useEffect(() => {
@@ -104,6 +110,7 @@ export default function MaterialPdfReader({
   }
 
   const renderedWidth = Math.round(containerWidth * zoom)
+  const shouldPreloadNext = totalPages > 0 && renderedPage === page && page < totalPages
 
   return (
     <div className="reader-overlay">
@@ -169,8 +176,34 @@ export default function MaterialPdfReader({
               devicePixelRatio={cappedDpr}
               renderTextLayer={false}
               renderAnnotationLayer={false}
+              onRenderSuccess={() => setRenderedPage(page)}
               loading={<p style={{ padding: '16px' }}>Merender halaman {page}...</p>}
             />
+
+            {/* Muat dan render halaman berikutnya (page + 1) diam-diam setelah halaman aktif tampil */}
+            {shouldPreloadNext && (
+              <div
+                aria-hidden="true"
+                style={{
+                  position: 'fixed',
+                  left: '-9999px',
+                  top: 0,
+                  width: '1px',
+                  height: '1px',
+                  overflow: 'hidden',
+                  opacity: 0,
+                  pointerEvents: 'none',
+                }}
+              >
+                <Page
+                  pageNumber={page + 1}
+                  width={renderedWidth}
+                  devicePixelRatio={cappedDpr}
+                  renderTextLayer={false}
+                  renderAnnotationLayer={false}
+                />
+              </div>
+            )}
           </Document>
         </main>
 

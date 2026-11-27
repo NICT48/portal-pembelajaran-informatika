@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { pdfjs } from 'react-pdf'
 import type { ClassRoom, Material, Profile } from '../lib/types'
 import { createMaterial, deleteMaterial, signedUrl } from '../lib/api'
 import { Empty, Field, Modal, PageHead, fmt } from '../components/UI'
@@ -28,6 +29,8 @@ function formatDateTime(iso: string | null) {
   }
 }
 
+const URL_CACHE_TTL_MS = 45 * 60 * 1000 // 45 menit sebelum signed URL disegarkan
+
 export default function MaterialsPage({
   profile,
   materials,
@@ -48,8 +51,9 @@ export default function MaterialsPage({
   const [openingId, setOpeningId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  // Cache signed URL selama sesi berlangsung agar buka-tutup materi berjalan instan
-  const urlCacheRef = useRef<Map<string, string>>(new Map())
+  // Cache signed URL & deduplikasi permintaan yang sedang berjalan (background prefetch)
+  const urlCacheRef = useRef<Map<string, { url: string; expiresAt: number }>>(new Map())
+  const pendingUrlRef = useRef<Map<string, Promise<string>>>(new Map())
 
   // State khusus Guru untuk rekap progres baca santri
   const [summaries, setSummaries] = useState<TeacherReadingSummary[]>([])
@@ -58,6 +62,79 @@ export default function MaterialsPage({
   const [loadingDetails, setLoadingDetails] = useState(false)
   const [detailsError, setDetailsError] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | ReadingStatus>('all')
+
+  const getOrFetchSignedUrl = useCallback((filePath: string): Promise<string> => {
+    const cached = urlCacheRef.current.get(filePath)
+    if (cached && cached.expiresAt > Date.now()) {
+      return Promise.resolve(cached.url)
+    }
+
+    const inFlight = pendingUrlRef.current.get(filePath)
+    if (inFlight) {
+      return inFlight
+    }
+
+    const request = signedUrl('materials', filePath)
+      .then((url) => {
+        urlCacheRef.current.set(filePath, {
+          url,
+          expiresAt: Date.now() + URL_CACHE_TTL_MS,
+        })
+        return url
+      })
+      .finally(() => {
+        pendingUrlRef.current.delete(filePath)
+      })
+
+    pendingUrlRef.current.set(filePath, request)
+    return request
+  }, [])
+
+  // Hangatkan cache worker PDF.js di latar belakang saat halaman materi dibuka
+  useEffect(() => {
+    const workerSrc = pdfjs.GlobalWorkerOptions.workerSrc
+    if (typeof workerSrc === 'string' && workerSrc) {
+      fetch(workerSrc).catch(() => {})
+    }
+  }, [])
+
+  // Background prefetch signed URL untuk materi-materi yang tampil
+  useEffect(() => {
+    if (materials.length === 0) return
+    let cancelled = false
+
+    async function prefetchMaterials() {
+      // Beri jeda singkat 300ms agar render awal halaman selesai terlebih dahulu
+      await new Promise((resolve) => window.setTimeout(resolve, 300))
+      if (cancelled) return
+
+      // Prioritaskan materi yang belum selesai dibaca untuk santri
+      const prioritized = [...materials].sort((a, b) => {
+        const progA = readingProgress.find((p) => p.material_id === a.id)?.status
+        const progB = readingProgress.find((p) => p.material_id === b.id)?.status
+        const scoreA = progA === 'completed' ? 1 : 0
+        const scoreB = progB === 'completed' ? 1 : 0
+        return scoreA - scoreB
+      })
+
+      for (const m of prioritized.slice(0, 10)) {
+        if (cancelled) break
+        if (!m.file_path) continue
+
+        const cached = urlCacheRef.current.get(m.file_path)
+        if (cached && cached.expiresAt > Date.now()) continue
+
+        await getOrFetchSignedUrl(m.file_path).catch(() => {})
+        // Jeda antar prefetch agar tidak membebani koneksi lambat
+        await new Promise((resolve) => window.setTimeout(resolve, 150))
+      }
+    }
+
+    prefetchMaterials()
+    return () => {
+      cancelled = true
+    }
+  }, [materials, readingProgress, getOrFetchSignedUrl])
 
   const loadSummaries = useCallback(async () => {
     if (profile.role !== 'teacher') return
@@ -112,15 +189,16 @@ export default function MaterialsPage({
 
   async function view(m: Material) {
     if (!m.file_path || openingId) return
+
     const cached = urlCacheRef.current.get(m.file_path)
-    if (cached) {
-      setViewer({ material: m, url: cached })
+    if (cached && cached.expiresAt > Date.now()) {
+      setViewer({ material: m, url: cached.url })
       return
     }
+
     setOpeningId(m.id)
     try {
-      const url = await signedUrl('materials', m.file_path)
-      urlCacheRef.current.set(m.file_path, url)
+      const url = await getOrFetchSignedUrl(m.file_path)
       setViewer({ material: m, url })
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Gagal membuka materi. Periksa koneksi internet Anda.')
@@ -212,7 +290,13 @@ export default function MaterialsPage({
                 )}
 
                 <div className="actions">
-                  <button disabled={isOpening} onClick={() => view(m)}>
+                  <button
+                    disabled={isOpening}
+                    onMouseEnter={() => {
+                      if (m.file_path) getOrFetchSignedUrl(m.file_path).catch(() => {})
+                    }}
+                    onClick={() => view(m)}
+                  >
                     {isOpening
                       ? 'Membuka...'
                       : profile.role === 'student'
