@@ -1,18 +1,27 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
-import { getProfile, listAssignments, listClasses, listMaterials, listStudents, listSubmissions } from './lib/api'
+import {
+  getProfile,
+  listAssignments,
+  listClasses,
+  listMaterials,
+  listStudents,
+  listSubmissions,
+} from './lib/api'
 import { getMyReadingProgress, type ReadingProgress } from './lib/readingProgress'
 import type { Assignment, ClassRoom, Material, Profile, Submission } from './lib/types'
 import AuthPage from './pages/AuthPage'
 import Shell from './components/Shell'
 import Dashboard from './pages/Dashboard'
-import UsersPage from './pages/UsersPage'
-import ClassesPage from './pages/ClassesPage'
-import MaterialsPage from './pages/MaterialsPage'
-import AssignmentsPage from './pages/AssignmentsPage'
-import SubmissionsPage from './pages/SubmissionsPage'
 import { Loader, Notice } from './components/UI'
+
+// Code Splitting: halaman berat hanya diunduh saat menu dibuka
+const UsersPage = lazy(() => import('./pages/UsersPage'))
+const ClassesPage = lazy(() => import('./pages/ClassesPage'))
+const MaterialsPage = lazy(() => import('./pages/MaterialsPage'))
+const AssignmentsPage = lazy(() => import('./pages/AssignmentsPage'))
+const SubmissionsPage = lazy(() => import('./pages/SubmissionsPage'))
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
@@ -26,6 +35,47 @@ export default function App() {
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [submissions, setSubmissions] = useState<Submission[]>([])
   const [readingProgress, setReadingProgress] = useState<ReadingProgress[]>([])
+
+  // Pembaruan data parsial (Granular Reload) agar tidak menarik ulang semua tabel
+  const reloadClasses = useCallback(async () => {
+    try {
+      setClasses(await listClasses())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Gagal memuat ulang data kelas.')
+    }
+  }, [])
+
+  const reloadStudents = useCallback(async () => {
+    try {
+      setStudents(await listStudents())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Gagal memuat ulang data santri.')
+    }
+  }, [])
+
+  const reloadMaterials = useCallback(async () => {
+    try {
+      setMaterials(await listMaterials())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Gagal memuat ulang data materi.')
+    }
+  }, [])
+
+  const reloadAssignments = useCallback(async () => {
+    try {
+      setAssignments(await listAssignments())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Gagal memuat ulang data tugas.')
+    }
+  }, [])
+
+  const reloadSubmissions = useCallback(async () => {
+    try {
+      setSubmissions(await listSubmissions())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Gagal memuat ulang data pengumpulan.')
+    }
+  }, [])
 
   const reload = useCallback(async () => {
     if (!session) return
@@ -42,23 +92,35 @@ export default function App() {
         )
       }
       setProfile(p)
-      const [c, m, a, s] = await Promise.all([
-        listClasses(),
-        listMaterials(),
-        listAssignments(),
-        listSubmissions(),
-      ])
-      setClasses(c)
-      setMaterials(m)
-      setAssignments(a)
-      setSubmissions(s)
 
       if (p.role === 'teacher') {
-        setStudents(await listStudents())
+        const [c, m, a, s, st] = await Promise.all([
+          listClasses(),
+          listMaterials(),
+          listAssignments(),
+          listSubmissions(),
+          listStudents(),
+        ])
+        setClasses(c)
+        setMaterials(m)
+        setAssignments(a)
+        setSubmissions(s)
+        setStudents(st)
         setReadingProgress([])
       } else {
+        const [c, m, a, s, rp] = await Promise.all([
+          listClasses(),
+          listMaterials(),
+          listAssignments(),
+          listSubmissions(),
+          p.role === 'student' ? getMyReadingProgress() : Promise.resolve([]),
+        ])
+        setClasses(c)
+        setMaterials(m)
+        setAssignments(a)
+        setSubmissions(s)
         setStudents([])
-        setReadingProgress(p.role === 'student' ? await getMyReadingProgress() : [])
+        setReadingProgress(rp)
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Data gagal dimuat.')
@@ -112,10 +174,10 @@ export default function App() {
   )
 
   if (page === 'Pengguna' && profile.role === 'teacher') {
-    content = <UsersPage students={students} classes={classes} reload={reload} />
+    content = <UsersPage students={students} classes={classes} reload={reloadStudents} />
   }
   if (page === 'Kelas' && profile.role === 'teacher') {
-    content = <ClassesPage classes={classes} reload={reload} />
+    content = <ClassesPage classes={classes} reload={reloadClasses} />
   }
   if (page === 'Materi PDF' || page === 'Materi') {
     content = (
@@ -123,7 +185,7 @@ export default function App() {
         profile={profile}
         materials={materials}
         classes={classes}
-        reload={reload}
+        reload={reloadMaterials}
         readingProgress={readingProgress}
         onReadingProgressChanged={(item) => {
           setReadingProgress((current) => {
@@ -143,17 +205,24 @@ export default function App() {
         assignments={assignments}
         classes={classes}
         submissions={submissions}
-        reload={reload}
+        reload={reloadAssignments}
       />
     )
   }
   if (page === 'Pengumpulan' || page === 'Pengumpulan Saya') {
-    content = <SubmissionsPage profile={profile} submissions={submissions} reload={reload} />
+    content = (
+      <SubmissionsPage
+        profile={profile}
+        submissions={submissions}
+        reload={reloadSubmissions}
+      />
+    )
   }
 
   return (
     <Shell profile={profile} page={page} setPage={setPage}>
-      {error && <Notice text={error} />} {content}
+      {error && <Notice text={error} />}
+      <Suspense fallback={<Loader />}>{content}</Suspense>
     </Shell>
   )
 }

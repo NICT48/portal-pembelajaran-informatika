@@ -1,10 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { pdfjs } from 'react-pdf'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import type { ClassRoom, Material, Profile } from '../lib/types'
 import { createMaterial, deleteMaterial, signedUrl } from '../lib/api'
 import { Empty, Field, Modal, PageHead, fmt } from '../components/UI'
 import ReadingStatusBadge from '../components/ReadingStatusBadge'
-import MaterialPdfReader from '../components/MaterialPdfReader'
 import {
   getMaterialStudentReadingDetails,
   getTeacherReadingSummary,
@@ -13,6 +11,9 @@ import {
   type StudentReadingDetail,
   type TeacherReadingSummary,
 } from '../lib/readingProgress'
+
+// Lazy load penampil PDF agar mesin PDF.js hanya diunduh saat santri membuka materi
+const MaterialPdfReader = lazy(() => import('../components/MaterialPdfReader'))
 
 function formatDateTime(iso: string | null) {
   if (!iso) return '-'
@@ -90,25 +91,28 @@ export default function MaterialsPage({
     return request
   }, [])
 
-  // Hangatkan cache worker PDF.js di latar belakang saat halaman materi dibuka
+  // Hangatkan cache worker PDF.js khusus untuk santri di latar belakang
   useEffect(() => {
-    const workerSrc = pdfjs.GlobalWorkerOptions.workerSrc
-    if (typeof workerSrc === 'string' && workerSrc) {
-      fetch(workerSrc).catch(() => {})
-    }
-  }, [])
+    if (profile.role !== 'student') return
+    import('react-pdf')
+      .then(({ pdfjs }) => {
+        const workerSrc = pdfjs.GlobalWorkerOptions.workerSrc
+        if (typeof workerSrc === 'string' && workerSrc) {
+          fetch(workerSrc).catch(() => {})
+        }
+      })
+      .catch(() => {})
+  }, [profile.role])
 
-  // Background prefetch signed URL untuk materi-materi yang tampil
+  // Background prefetch signed URL khusus santri untuk materi yang belum selesai dibaca
   useEffect(() => {
-    if (materials.length === 0) return
+    if (profile.role !== 'student' || materials.length === 0) return
     let cancelled = false
 
     async function prefetchMaterials() {
-      // Beri jeda singkat 300ms agar render awal halaman selesai terlebih dahulu
       await new Promise((resolve) => window.setTimeout(resolve, 300))
       if (cancelled) return
 
-      // Prioritaskan materi yang belum selesai dibaca untuk santri
       const prioritized = [...materials].sort((a, b) => {
         const progA = readingProgress.find((p) => p.material_id === a.id)?.status
         const progB = readingProgress.find((p) => p.material_id === b.id)?.status
@@ -125,7 +129,6 @@ export default function MaterialsPage({
         if (cached && cached.expiresAt > Date.now()) continue
 
         await getOrFetchSignedUrl(m.file_path).catch(() => {})
-        // Jeda antar prefetch agar tidak membebani koneksi lambat
         await new Promise((resolve) => window.setTimeout(resolve, 150))
       }
     }
@@ -134,7 +137,7 @@ export default function MaterialsPage({
     return () => {
       cancelled = true
     }
-  }, [materials, readingProgress, getOrFetchSignedUrl])
+  }, [profile.role, materials, readingProgress, getOrFetchSignedUrl])
 
   const loadSummaries = useCallback(async () => {
     if (profile.role !== 'teacher') return
@@ -528,14 +531,27 @@ export default function MaterialsPage({
       )}
 
       {viewer && profile.role === 'student' && (
-        <MaterialPdfReader
-          materialId={viewer.material.id}
-          title={viewer.material.title}
-          url={viewer.url}
-          initialProgress={readingProgress.find((item) => item.material_id === viewer.material.id)}
-          onProgressChanged={onReadingProgressChanged}
-          onClose={() => setViewer(null)}
-        />
+        <Suspense
+          fallback={
+            <div className="reader-overlay">
+              <div
+                className="reader-shell"
+                style={{ padding: '24px', textAlign: 'center', justifyContent: 'center' }}
+              >
+                <p>Menyiapkan penampil PDF...</p>
+              </div>
+            </div>
+          }
+        >
+          <MaterialPdfReader
+            materialId={viewer.material.id}
+            title={viewer.material.title}
+            url={viewer.url}
+            initialProgress={readingProgress.find((item) => item.material_id === viewer.material.id)}
+            onProgressChanged={onReadingProgressChanged}
+            onClose={() => setViewer(null)}
+          />
+        </Suspense>
       )}
 
       {viewer && profile.role !== 'student' && (
