@@ -90,7 +90,6 @@ export async function listQuizAttempts(quizId?: string): Promise<QuizAttempt[]> 
 
   const { data, error } = await query
   if (error) {
-    // Fallback jika kolom email tidak ada di tabel public.profiles
     if (error.code === '42703' || /email/i.test(error.message || '')) {
       let fallbackQuery = supabase
         .from('quiz_attempts')
@@ -234,10 +233,9 @@ function parseCsvLine(line: string, delimiter: string): string[] {
 }
 
 export function parseQuestionsCsv(rawText: string): DraftQuestion[] {
-  const lines = rawText
-    .replace(/^﻿/, '')
-    .split(/?
-/)
+  const cleaned = rawText.charCodeAt(0) === 0xfeff ? rawText.slice(1) : rawText
+  const lines = cleaned
+    .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean)
 
@@ -253,7 +251,6 @@ export function parseQuestionsCsv(rawText: string): DraftQuestion[] {
     const cols = parseCsvLine(lines[idx], delimiter)
     if (cols.length < 6) continue
 
-    // Lewati baris header jika terdeteksi
     if (
       idx === 0 &&
       /pertanyaan|soal|question/i.test(cols[0]) &&
@@ -286,6 +283,16 @@ export function parseQuestionsCsv(rawText: string): DraftQuestion[] {
   return parsed
 }
 
+function escapeCsvCell(cell: string): string {
+  const needsQuotes =
+    cell.includes('"') ||
+    cell.includes(',') ||
+    cell.includes('\r') ||
+    cell.includes('\n')
+  if (!needsQuotes) return cell
+  return `"${cell.replace(/"/g, '""')}"`
+}
+
 export function downloadQuizTemplateCsv() {
   const sampleRows = [
     ['Pertanyaan', 'Opsi A', 'Opsi B', 'Opsi C', 'Opsi D', 'Kunci (A/B/C/D)'],
@@ -307,17 +314,12 @@ export function downloadQuizTemplateCsv() {
     ],
   ]
 
+  const bom = String.fromCharCode(0xfeff)
   const csv =
-    '﻿' +
+    bom +
     sampleRows
-      .map((r) =>
-        r
-          .map((cell) => (/[",
-]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell))
-          .join(',')
-      )
-      .join('
-')
+      .map((r) => r.map((cell) => escapeCsvCell(cell)).join(','))
+      .join('\r\n')
 
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
