@@ -1,4 +1,4 @@
-import { supabase } from './supabase'
+﻿import { supabase } from './supabase'
 
 export interface Quiz {
   id: string
@@ -128,7 +128,7 @@ export async function createQuizWithQuestions(
 
   const { error: qErr } = await supabase.from('quiz_questions').insert(questionRows)
   if (qErr) {
-    await supabase.from('quizzes').delete().eq('id', quizId).catch(() => {})
+    await supabase.from('quizzes').delete().eq('id', quizId)
     throw qErr
   }
 
