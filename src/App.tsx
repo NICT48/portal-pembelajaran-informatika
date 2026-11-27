@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
 import {
@@ -35,6 +35,46 @@ export default function App() {
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [submissions, setSubmissions] = useState<Submission[]>([])
   const [readingProgress, setReadingProgress] = useState<ReadingProgress[]>([])
+
+  const currentPageRef = useRef(page)
+  useEffect(() => {
+    currentPageRef.current = page
+  }, [page])
+
+  // Sinkronisasi perpindahan menu dengan riwayat peramban (tombol Back Android)
+  const navigateTo = useCallback((nextPage: string) => {
+    const prevPage = currentPageRef.current
+    if (nextPage === prevPage) return
+
+    if (nextPage === 'Beranda') {
+      if (typeof window !== 'undefined' && window.history.state?.portalPage) {
+        window.history.back()
+        return
+      }
+      setPage('Beranda')
+      return
+    }
+
+    if (typeof window !== 'undefined') {
+      if (prevPage === 'Beranda' && !window.history.state?.portalPage) {
+        window.history.pushState({ portalPage: nextPage }, '')
+      } else {
+        window.history.replaceState({ portalPage: nextPage }, '')
+      }
+    }
+    setPage(nextPage)
+  }, [])
+
+  useEffect(() => {
+    function handlePopState(event: PopStateEvent) {
+      const targetPage =
+        typeof event.state?.portalPage === 'string' ? event.state.portalPage : 'Beranda'
+      setPage(targetPage)
+    }
+
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
 
   // Pembaruan data parsial (Granular Reload) agar tidak menarik ulang semua tabel
   const reloadClasses = useCallback(async () => {
@@ -144,6 +184,7 @@ export default function App() {
     } else {
       setProfile(null)
       setReadingProgress([])
+      setPage('Beranda')
       setLoading(false)
     }
   }, [session, reload])
@@ -169,7 +210,7 @@ export default function App() {
       materials={materials}
       assignments={assignments}
       submissions={submissions}
-      setPage={setPage}
+      setPage={navigateTo}
     />
   )
 
@@ -220,7 +261,7 @@ export default function App() {
   }
 
   return (
-    <Shell profile={profile} page={page} setPage={setPage}>
+    <Shell profile={profile} page={page} setPage={navigateTo}>
       {error && <Notice text={error} />}
       <Suspense fallback={<Loader />}>{content}</Suspense>
     </Shell>

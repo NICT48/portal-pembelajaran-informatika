@@ -32,6 +32,8 @@ function formatDateTime(iso: string | null) {
 
 const URL_CACHE_TTL_MS = 45 * 60 * 1000 // 45 menit sebelum signed URL disegarkan
 
+type OverlayType = 'viewer' | 'summary' | 'upload'
+
 export default function MaterialsPage({
   profile,
   materials,
@@ -55,6 +57,52 @@ export default function MaterialsPage({
   // Cache signed URL & deduplikasi permintaan yang sedang berjalan (background prefetch)
   const urlCacheRef = useRef<Map<string, { url: string; expiresAt: number }>>(new Map())
   const pendingUrlRef = useRef<Map<string, Promise<string>>>(new Map())
+
+  // Integrasi tombol Back HP Android untuk menutup pembaca PDF & modal
+  const activeOverlayRef = useRef<OverlayType | null>(null)
+
+  const pushOverlayHistory = useCallback((overlay: OverlayType) => {
+    if (typeof window === 'undefined') return
+    if (activeOverlayRef.current === overlay) return
+    window.history.pushState(
+      { ...(window.history.state || {}), portalOverlay: overlay },
+      ''
+    )
+    activeOverlayRef.current = overlay
+  }, [])
+
+  const closeOverlay = useCallback((overlay: OverlayType) => {
+    if (overlay === 'viewer') setViewer(null)
+    if (overlay === 'summary') setSummaryModal(null)
+    if (overlay === 'upload') setOpen(false)
+
+    if (
+      typeof window !== 'undefined' &&
+      activeOverlayRef.current === overlay &&
+      window.history.state?.portalOverlay === overlay
+    ) {
+      activeOverlayRef.current = null
+      window.history.back()
+    } else {
+      activeOverlayRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    function handlePopState(event: PopStateEvent) {
+      const currentOverlay = event.state?.portalOverlay ?? null
+      if (activeOverlayRef.current && currentOverlay !== activeOverlayRef.current) {
+        const closing = activeOverlayRef.current
+        activeOverlayRef.current = null
+        if (closing === 'viewer') setViewer(null)
+        if (closing === 'summary') setSummaryModal(null)
+        if (closing === 'upload') setOpen(false)
+      }
+    }
+
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
 
   // State khusus Guru untuk rekap progres baca santri
   const [summaries, setSummaries] = useState<TeacherReadingSummary[]>([])
@@ -153,7 +201,8 @@ export default function MaterialsPage({
     loadSummaries()
   }, [loadSummaries, materials])
 
-  async function openReadingSummary(m: Material) {
+  async function openReadingSummary(m: Material, pushHistory = true) {
+    if (pushHistory) pushOverlayHistory('summary')
     setSummaryModal(m)
     setStatusFilter('all')
     setLoadingDetails(true)
@@ -183,7 +232,7 @@ export default function MaterialsPage({
         file: f.get('file') as File,
         teacherId: profile.id,
       })
-      setOpen(false)
+      closeOverlay('upload')
       reload()
     } finally {
       setBusy(false)
@@ -195,6 +244,7 @@ export default function MaterialsPage({
 
     const cached = urlCacheRef.current.get(m.file_path)
     if (cached && cached.expiresAt > Date.now()) {
+      pushOverlayHistory('viewer')
       setViewer({ material: m, url: cached.url })
       return
     }
@@ -202,6 +252,7 @@ export default function MaterialsPage({
     setOpeningId(m.id)
     try {
       const url = await getOrFetchSignedUrl(m.file_path)
+      pushOverlayHistory('viewer')
       setViewer({ material: m, url })
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Gagal membuka materi. Periksa koneksi internet Anda.')
@@ -230,7 +281,13 @@ export default function MaterialsPage({
         }
         action={
           profile.role === 'teacher' ? (
-            <button className="primary" onClick={() => setOpen(true)}>
+            <button
+              className="primary"
+              onClick={() => {
+                pushOverlayHistory('upload')
+                setOpen(true)
+              }}
+            >
               + Unggah PDF
             </button>
           ) : undefined
@@ -307,7 +364,7 @@ export default function MaterialsPage({
                         : 'Pratinjau'}
                   </button>
                   {profile.role === 'teacher' && (
-                    <button onClick={() => openReadingSummary(m)}>
+                    <button onClick={() => openReadingSummary(m, true)}>
                       Rekap Baca ({totalCompleted}/{totalTarget})
                     </button>
                   )}
@@ -332,7 +389,7 @@ export default function MaterialsPage({
       )}
 
       {open && (
-        <Modal title="Unggah materi PDF" onClose={() => setOpen(false)}>
+        <Modal title="Unggah materi PDF" onClose={() => closeOverlay('upload')}>
           <form onSubmit={save}>
             <Field label="Judul">
               <input name="title" required />
@@ -366,7 +423,7 @@ export default function MaterialsPage({
       {summaryModal && profile.role === 'teacher' && (
         <Modal
           title={`Rekap Membaca: ${summaryModal.title}`}
-          onClose={() => setSummaryModal(null)}
+          onClose={() => closeOverlay('summary')}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {selectedMaterialSummaries.length > 0 && (
@@ -422,7 +479,7 @@ export default function MaterialsPage({
               <button
                 type="button"
                 disabled={loadingDetails}
-                onClick={() => openReadingSummary(summaryModal)}
+                onClick={() => openReadingSummary(summaryModal, false)}
               >
                 {loadingDetails ? 'Memuat...' : '↻ Segarkan'}
               </button>
@@ -549,13 +606,13 @@ export default function MaterialsPage({
             url={viewer.url}
             initialProgress={readingProgress.find((item) => item.material_id === viewer.material.id)}
             onProgressChanged={onReadingProgressChanged}
-            onClose={() => setViewer(null)}
+            onClose={() => closeOverlay('viewer')}
           />
         </Suspense>
       )}
 
       {viewer && profile.role !== 'student' && (
-        <Modal title={viewer.material.title} onClose={() => setViewer(null)}>
+        <Modal title={viewer.material.title} onClose={() => closeOverlay('viewer')}>
           <iframe className="pdf-viewer" src={viewer.url} />
           <a className="primary inline" href={viewer.url} target="_blank" rel="noreferrer">
             Buka di tab baru
