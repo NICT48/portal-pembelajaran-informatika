@@ -1,4 +1,4 @@
-﻿import { supabase } from './supabase'
+import { supabase } from './supabase'
 
 export interface Quiz {
   id: string
@@ -44,12 +44,24 @@ export interface DraftQuestion {
   correct_index: number
 }
 
+function toReadableError(err: unknown, fallback: string): Error {
+  if (err instanceof Error && err.message) return err
+  if (err && typeof err === 'object') {
+    const e = err as { message?: string; details?: string; hint?: string; code?: string }
+    const parts = [e.message, e.details, e.hint].filter(Boolean)
+    if (parts.length > 0) {
+      return new Error(parts.join(' — ') + (e.code ? ` [${e.code}]` : ''))
+    }
+  }
+  return new Error(fallback)
+}
+
 export async function listQuizzes(): Promise<Quiz[]> {
   const { data, error } = await supabase
     .from('quizzes')
     .select('*')
     .order('created_at', { ascending: false })
-  if (error) throw error
+  if (error) throw toReadableError(error, 'Gagal memuat daftar kuis.')
   return (data || []) as Quiz[]
 }
 
@@ -59,7 +71,7 @@ export async function listQuizQuestions(quizId: string): Promise<QuizQuestion[]>
     .select('*')
     .eq('quiz_id', quizId)
     .order('order_index', { ascending: true })
-  if (error) throw error
+  if (error) throw toReadableError(error, 'Gagal memuat soal kuis.')
   return ((data || []) as Array<QuizQuestion & { options: unknown }>).map((row) => ({
     ...row,
     options: Array.isArray(row.options) ? row.options.map(String) : [],
@@ -77,7 +89,22 @@ export async function listQuizAttempts(quizId?: string): Promise<QuizAttempt[]> 
   }
 
   const { data, error } = await query
-  if (error) throw error
+  if (error) {
+    // Fallback jika kolom email tidak ada di tabel public.profiles
+    if (error.code === '42703' || /email/i.test(error.message || '')) {
+      let fallbackQuery = supabase
+        .from('quiz_attempts')
+        .select('*, profiles(full_name, class_id)')
+        .order('submitted_at', { ascending: false })
+      if (quizId) {
+        fallbackQuery = fallbackQuery.eq('quiz_id', quizId)
+      }
+      const fb = await fallbackQuery
+      if (fb.error) throw toReadableError(fb.error, 'Gagal memuat hasil kuis.')
+      return (fb.data || []) as QuizAttempt[]
+    }
+    throw toReadableError(error, 'Gagal memuat hasil kuis.')
+  }
   return (data || []) as QuizAttempt[]
 }
 
@@ -98,23 +125,33 @@ export async function createQuizWithQuestions(
     throw new Error('Minimal harus ada 1 butir soal pilihan ganda.')
   }
 
+  let creatorId = (input.created_by || '').trim()
+  if (!creatorId) {
+    const { data: authData } = await supabase.auth.getUser()
+    creatorId = authData.user?.id || ''
+  }
+
+  const payload: Record<string, unknown> = {
+    title: input.title,
+    description: input.description || null,
+    class_ids: Array.isArray(input.class_ids) ? input.class_ids : [],
+    duration_minutes: input.duration_minutes,
+    passing_score: input.passing_score,
+    due_at: input.due_at || null,
+    is_published: input.is_published,
+  }
+  if (creatorId) {
+    payload.created_by = creatorId
+  }
+
   const { data: created, error: quizErr } = await supabase
     .from('quizzes')
-    .insert({
-      title: input.title,
-      description: input.description || null,
-      class_ids: input.class_ids,
-      duration_minutes: input.duration_minutes,
-      passing_score: input.passing_score,
-      due_at: input.due_at || null,
-      is_published: input.is_published,
-      created_by: input.created_by,
-    })
+    .insert(payload)
     .select('id')
     .single()
 
   if (quizErr || !created) {
-    throw quizErr || new Error('Gagal membuat kuis.')
+    throw toReadableError(quizErr, 'Gagal menyimpan data utama kuis.')
   }
 
   const quizId = String(created.id)
@@ -129,7 +166,7 @@ export async function createQuizWithQuestions(
   const { error: qErr } = await supabase.from('quiz_questions').insert(questionRows)
   if (qErr) {
     await supabase.from('quizzes').delete().eq('id', quizId)
-    throw qErr
+    throw toReadableError(qErr, 'Gagal menyimpan daftar soal kuis.')
   }
 
   return quizId
@@ -140,12 +177,12 @@ export async function toggleQuizPublished(id: string, is_published: boolean) {
     .from('quizzes')
     .update({ is_published })
     .eq('id', id)
-  if (error) throw error
+  if (error) throw toReadableError(error, 'Gagal mengubah status terbit kuis.')
 }
 
 export async function deleteQuiz(id: string) {
   const { error } = await supabase.from('quizzes').delete().eq('id', id)
-  if (error) throw error
+  if (error) throw toReadableError(error, 'Gagal menghapus kuis.')
 }
 
 export async function submitQuizAttempt(input: {
@@ -168,7 +205,7 @@ export async function submitQuizAttempt(input: {
     },
     { onConflict: 'quiz_id,student_id' }
   )
-  if (error) throw error
+  if (error) throw toReadableError(error, 'Gagal mengirim jawaban kuis.')
 }
 
 function parseCsvLine(line: string, delimiter: string): string[] {
@@ -198,8 +235,9 @@ function parseCsvLine(line: string, delimiter: string): string[] {
 
 export function parseQuestionsCsv(rawText: string): DraftQuestion[] {
   const lines = rawText
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/)
+    .replace(/^﻿/, '')
+    .split(/?
+/)
     .map((l) => l.trim())
     .filter(Boolean)
 
@@ -270,14 +308,16 @@ export function downloadQuizTemplateCsv() {
   ]
 
   const csv =
-    '\uFEFF' +
+    '﻿' +
     sampleRows
       .map((r) =>
         r
-          .map((cell) => (/[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell))
+          .map((cell) => (/[",
+]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell))
           .join(',')
       )
-      .join('\r\n')
+      .join('
+')
 
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
