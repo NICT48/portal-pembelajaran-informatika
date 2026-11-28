@@ -35,6 +35,7 @@
   --accent: #eab308;
   --header-bg: #111e21ee;
   --shadow: 0 12px 30px #00000044;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -42,6 +43,90 @@ body { margin: 0; background: var(--bg); color: var(--text); transition: backgro
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; transition: transform .08s ease, opacity .15s ease, background .15s ease; }
 button:active:not(:disabled) { transform: scale(0.985); }
+
+/* Penyesuaian otomatis panel berlatar putih hardcoded pada Dashboard.tsx & StoragePage.tsx saat Mode Gelap */
+[data-theme='dark'] .content [style*='background: #fff'],
+[data-theme='dark'] .content [style*='background:#fff'],
+[data-theme='dark'] .content [style*='background: rgb(255, 255, 255)'],
+[data-theme='dark'] .modal [style*='background: #fff'],
+[data-theme='dark'] .modal [style*='background:#fff'],
+[data-theme='dark'] .modal [style*='background: rgb(255, 255, 255)'] {
+  background: var(--surface) !important;
+  border-color: var(--border) !important;
+  color: var(--text) !important;
+}
+
+[data-theme='dark'] .content [style*='background: #f8fafc'],
+[data-theme='dark'] .content [style*='background:#f8fafc'],
+[data-theme='dark'] .content [style*='background: rgb(248, 250, 252)'],
+[data-theme='dark'] .content [style*='background: #f1f5f9'],
+[data-theme='dark'] .content [style*='background:#f1f5f9'],
+[data-theme='dark'] .content [style*='background: rgb(241, 245, 249)'],
+[data-theme='dark'] .modal [style*='background: #f8fafc'],
+[data-theme='dark'] .modal [style*='background:#f8fafc'],
+[data-theme='dark'] .modal [style*='background: rgb(248, 250, 252)'] {
+  background: var(--surface-soft) !important;
+  border-color: var(--border) !important;
+  color: var(--text) !important;
+}
+
+[data-theme='dark'] .content [style*='background: #f0fdfa'],
+[data-theme='dark'] .content [style*='background:#f0fdfa'],
+[data-theme='dark'] .content [style*='background: rgb(240, 253, 250)'],
+[data-theme='dark'] .content [style*='background: #ecfdf5'],
+[data-theme='dark'] .content [style*='background:#ecfdf5'] {
+  background: var(--surface-tint) !important;
+  border-color: #115e59 !important;
+  color: var(--text) !important;
+}
+
+[data-theme='dark'] .content [style*='background: #fffbeb'],
+[data-theme='dark'] .content [style*='background: #fef3c7'] {
+  background: #2b2109 !important;
+  border-color: #78350f !important;
+  color: #fde68a !important;
+}
+
+[data-theme='dark'] .content [style*='background: #fef2f2'],
+[data-theme='dark'] .content [style*='background: #fee2e2'] {
+  background: #2c1215 !important;
+  border-color: #7f1d1d !important;
+  color: #fecaca !important;
+}
+
+[data-theme='dark'] .content [style*='color: #0f172a'],
+[data-theme='dark'] .content [style*='color: rgb(15, 23, 42)'],
+[data-theme='dark'] .content [style*='color: #1e293b'],
+[data-theme='dark'] .content [style*='color: rgb(30, 41, 59)'],
+[data-theme='dark'] .content [style*='color: #334155'],
+[data-theme='dark'] .content [style*='color: rgb(51, 65, 85)'] {
+  color: var(--text) !important;
+}
+
+[data-theme='dark'] .content [style*='color: #475569'],
+[data-theme='dark'] .content [style*='color: rgb(71, 85, 105)'],
+[data-theme='dark'] .content [style*='color: #64748b'],
+[data-theme='dark'] .content [style*='color: rgb(100, 116, 139)'] {
+  color: var(--text-muted) !important;
+}
+
+/* Tombol sekunder tanpa kelas (seperti Segarkan, Lanjut Baca Materi, Cek Tugas, Hapus Berkas) */
+[data-theme='dark'] .content button:not([class]),
+[data-theme='dark'] .modal button:not([class]) {
+  background: var(--surface-soft);
+  color: var(--text);
+  border: 1px solid var(--border-input);
+}
+[data-theme='dark'] .content button:not([class]):hover:not(:disabled),
+[data-theme='dark'] .modal button:not([class]):hover:not(:disabled) {
+  background: var(--surface-tint);
+  border-color: var(--primary);
+}
+[data-theme='dark'] .modal-head button {
+  background: var(--surface-soft) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+}
 
 /* Auth */
 .auth-page { min-height: 100vh; display: grid; grid-template-columns: 1.05fr .95fr; }
