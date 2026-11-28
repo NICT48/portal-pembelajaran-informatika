@@ -368,7 +368,7 @@ export default function MaterialsPage({
       {materials.length === 0 ? (
         <Empty text="Belum ada materi untuk kelas ini." />
       ) : (
-        <div className="card-grid">
+        <div className="list">
           {materials.map((m) => {
             const matSummaries = summaries.filter((s) => s.material_id === m.id)
             const totalCompleted = matSummaries.reduce((sum, s) => sum + s.completed_students, 0)
@@ -389,65 +389,90 @@ export default function MaterialsPage({
               totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0
 
             return (
-              <article className="card" key={m.id}>
-                <div className="pdf-icon">PDF</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
-                  <span className="pill">{m.chapter || 'Materi'}</span>
-                  {profile.role === 'student' && <ReadingStatusBadge progress={myProg} />}
+              <article className="list-item" key={m.id}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '6px',
+                      alignItems: 'center',
+                      marginBottom: '6px',
+                    }}
+                  >
+                    <span
+                      style={{
+                        background: '#fee2e2',
+                        color: '#b91c1c',
+                        padding: '3px 8px',
+                        borderRadius: '8px',
+                        fontWeight: 900,
+                        fontSize: '11px',
+                      }}
+                    >
+                      PDF
+                    </span>
+                    <span className="pill">{m.chapter || 'Materi'}</span>
+                    {profile.role === 'student' && <ReadingStatusBadge progress={myProg} />}
+                  </div>
+
+                  <h3>{m.title}</h3>
+                  {m.description && <p style={{ margin: '4px 0 8px' }}>{m.description}</p>}
+                  <small>
+                    {m.file_name} · {m.file_size ? fmt(Math.round(m.file_size / 1024)) + ' KB' : '-'}
+                  </small>
+
+                  {/* Progress Bar Visual untuk Santri */}
+                  {profile.role === 'student' && (
+                    <div className="card-progress-wrap" style={{ maxWidth: '460px' }}>
+                      <div className="card-progress-meta">
+                        <span>Progres Membaca</span>
+                        <b>{pct}%</b>
+                      </div>
+                      <div className="card-progress-track">
+                        <span
+                          className={`card-progress-fill ${pct === 100 ? 'done' : ''}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Progress Bar & Ringkasan Baca untuk Guru */}
+                  {profile.role === 'teacher' && (
+                    <div
+                      className="sub-panel"
+                      style={{ marginTop: '10px', marginBottom: 0, maxWidth: '520px' }}
+                    >
+                      <div className="card-progress-meta">
+                        <span style={{ fontWeight: 600, color: '#0f766e' }}>
+                          ✓ Selesai: {totalCompleted} / {totalTarget} santri
+                        </span>
+                        <b>{teacherPct}%</b>
+                      </div>
+                      <div className="card-progress-track" style={{ margin: '6px 0' }}>
+                        <span
+                          className="card-progress-fill done"
+                          style={{ width: `${teacherPct}%` }}
+                        />
+                      </div>
+                      {totalReading > 0 && (
+                        <div style={{ color: '#b45309', fontSize: '0.8rem' }}>
+                          • {totalReading} santri sedang membaca
+                        </div>
+                      )}
+                      {matSummaries.length > 0 && (
+                        <div style={{ color: '#64748b', fontSize: '0.78rem', marginTop: '3px' }}>
+                          {matSummaries
+                            .map((s) => `${s.class_name} (${s.completed_students}/${s.target_students})`)
+                            .join(' · ')}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <h3>{m.title}</h3>
-                <p>{m.description}</p>
-                <small>
-                  {m.file_name} · {m.file_size ? fmt(Math.round(m.file_size / 1024)) + ' KB' : '-'}
-                </small>
 
-                {/* Progress Bar Visual untuk Santri */}
-                {profile.role === 'student' && (
-                  <div className="card-progress-wrap">
-                    <div className="card-progress-meta">
-                      <span>Progres Membaca</span>
-                      <b>{pct}%</b>
-                    </div>
-                    <div className="card-progress-track">
-                      <span
-                        className={`card-progress-fill ${pct === 100 ? 'done' : ''}`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* Progress Bar & Ringkasan Baca untuk Guru */}
-                {profile.role === 'teacher' && (
-                  <div className="sub-panel" style={{ marginTop: '10px', marginBottom: 0 }}>
-                    <div className="card-progress-meta">
-                      <span style={{ fontWeight: 600, color: '#0f766e' }}>
-                        ✓ Selesai: {totalCompleted} / {totalTarget} santri
-                      </span>
-                      <b>{teacherPct}%</b>
-                    </div>
-                    <div className="card-progress-track" style={{ margin: '6px 0' }}>
-                      <span
-                        className="card-progress-fill done"
-                        style={{ width: `${teacherPct}%` }}
-                      />
-                    </div>
-                    {totalReading > 0 && (
-                      <div style={{ color: '#b45309', fontSize: '0.8rem' }}>
-                        • {totalReading} santri sedang membaca
-                      </div>
-                    )}
-                    {matSummaries.length > 0 && (
-                      <div style={{ color: '#64748b', fontSize: '0.78rem', marginTop: '3px' }}>
-                        {matSummaries
-                          .map((s) => `${s.class_name} (${s.completed_students}/${s.target_students})`)
-                          .join(' · ')}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="actions">
+                <div className="actions" style={{ marginTop: 0, paddingTop: 0, flexShrink: 0 }}>
                   <button
                     disabled={isOpening}
                     onMouseEnter={() => {
