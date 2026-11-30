@@ -335,27 +335,49 @@ textarea:focus-visible,
 }
 
 .logo {
-  width: 48px;
-  height: 48px;
+  width: 76px;
+  height: 76px;
   margin: auto;
   border-radius: var(--radius-md);
   display: grid;
   place-items: center;
-  background: linear-gradient(135deg, var(--accent), var(--accent-hover));
-  border: 1px solid var(--accent-border);
-  color: #FFFFFF;
-  font-family: var(--font-mono);
-  font-weight: 800;
-  font-size: 15px;
-  letter-spacing: -0.03em;
-  box-shadow: 0 4px 14px var(--accent-glow);
+  background: transparent url('/logo-icon.png') center / contain no-repeat;
+  border: 0;
+  color: transparent;
+  font-size: 0;
+  overflow: hidden;
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 12px var(--accent-glow));
 }
 .logo.small {
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
   margin: 0;
   border-radius: var(--radius-sm);
-  font-size: 12.5px;
+  background: transparent url('/logo-icon.png') center / contain no-repeat;
+  font-size: 0;
+}
+.logo img,
+.logo.small img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* Logo Horizontal Lengkap (Otomatis menyesuaikan mode terang & gelap) */
+.brand-logo-full {
+  display: block;
+  width: min(260px, 100%);
+  height: 88px;
+  background: url('/logo-full.png') left center / contain no-repeat;
+}
+[data-theme='dark'] .brand-logo-full {
+  background-image: url('/logo-full-dark.png');
+}
+.auth-card .brand-logo-full {
+  margin: 0 auto var(--space-2);
+  background-position: center;
 }
 
 .basmalah {
