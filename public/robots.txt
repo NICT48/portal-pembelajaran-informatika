@@ -1,5 +1,4 @@
 User-agent: *
 Allow: /
 
-# Ganti alamat domain di bawah ini dengan alamat website aktif Anda (misal: https://portal-informatika.vercel.app/sitemap.xml)
-Sitemap: https://portal-pembelajaran-informatika.pages.dev/
+Sitemap: https://portal-pembelajaran-informatika.pages.dev/sitemap.xml
