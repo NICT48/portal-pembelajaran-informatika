@@ -617,10 +617,10 @@ table select {
   position: relative;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--text-body);
+  color: var(--text);
   text-align: left;
-  padding: 10px var(--space-3);
-  border-radius: var(--radius-sm);
+  padding: 9px var(--space-3);
+  border-radius: var(--radius-md);
   font-weight: 500;
   font-size: 13.5px;
   display: flex;
@@ -632,14 +632,37 @@ table select {
 .nav-left {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: 11px;
+  min-width: 0;
 }
 .nav-ico {
-  font-size: 15px;
-  width: 20px;
-  text-align: center;
-  opacity: 0.85;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-subtle);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 }
+.nav-ico svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  filter: drop-shadow(0 1px 4px var(--accent-glow));
+}
+[data-theme='dark'] .nav-ico {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(52, 211, 153, 0.22);
+  color: #10B981;
+}
+[data-theme='dark'] .nav-ico svg {
+  filter: drop-shadow(0 0 6px rgba(16, 185, 129, 0.35));
+}
+
 .nav-badge {
   background: var(--surface-soft);
   border: 1px solid var(--border);
@@ -658,50 +681,141 @@ table select {
 
 .sidebar nav button:hover {
   background: var(--surface-hover);
+  border-color: var(--accent-border);
   color: var(--text);
 }
+.sidebar nav button:hover .nav-ico {
+  border-color: var(--accent);
+  box-shadow: 0 0 10px var(--accent-glow);
+}
+
+/* Menu Aktif - Mode Terang (Pill Hijau Emerald Solid + Ikon Putih) */
 .sidebar nav button.active {
-  background: var(--accent-subtle);
-  border-color: var(--accent-border);
-  color: var(--accent);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
   font-weight: 600;
+  box-shadow: 0 4px 14px var(--accent-glow);
 }
 .sidebar nav button.active::before {
   content: '';
   position: absolute;
+  left: 4px;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+}
+.sidebar nav button.active .nav-ico {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #FFFFFF;
+}
+.sidebar nav button.active .nav-ico svg {
+  filter: none;
+}
+.sidebar nav button.active .nav-badge {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #FFFFFF;
+}
+
+/* Menu Aktif - Mode Gelap (Emerald Glass + Neon Stroke) */
+[data-theme='dark'] .sidebar nav button.active {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.36);
+  color: #34D399;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(16, 185, 129, 0.08);
+}
+[data-theme='dark'] .sidebar nav button.active::before {
   left: -1px;
   top: 8px;
   bottom: 8px;
-  width: 3px;
   border-radius: 0 3px 3px 0;
-  background: var(--accent);
+  background: #10B981;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.6);
 }
-.sidebar nav button.active .nav-badge {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-fg);
+[data-theme='dark'] .sidebar nav button.active .nav-ico {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.42);
+  color: #34D399;
+}
+[data-theme='dark'] .sidebar nav button.active .nav-ico svg {
+  filter: drop-shadow(0 0 6px rgba(52, 211, 153, 0.45));
+}
+[data-theme='dark'] .sidebar nav button.active .nav-badge {
+  background: #10B981;
+  border-color: #10B981;
+  color: #031B13;
 }
 
 .logout {
   margin-top: auto;
   border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-body);
+  background: var(--surface-soft);
+  color: var(--text);
   padding: 10px var(--space-3);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   font-weight: 600;
-  font-size: 13px;
-  text-align: center;
+  font-size: 13.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+.logout-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  transition: color 0.16s ease;
+}
+.logout-ico svg {
+  width: 17px;
+  height: 17px;
+  display: block;
 }
 .logout:hover {
   background: #FEF2F2;
   border-color: #FECACA;
   color: #B91C1C;
 }
+.logout:hover .logout-ico {
+  color: #DC2626;
+}
+[data-theme='dark'] .logout {
+  background: var(--surface-soft);
+  border-color: var(--border);
+}
 [data-theme='dark'] .logout:hover {
   background: #291416;
   border-color: #5C2227;
   color: #FCA5A5;
+}
+[data-theme='dark'] .logout:hover .logout-ico {
+  color: #F87171;
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.theme-ico {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+}
+.theme-ico svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+.menu svg {
+  width: 20px;
+  height: 20px;
+  display: block;
 }
 
 /* ==================== HEADER & KONTEN UTAMA ==================== */
