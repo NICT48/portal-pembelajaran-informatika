@@ -95,6 +95,14 @@ type ChapterGroup = {
   classNames: string[]
 }
 
+type CachedUrlEntry = {
+  url: string
+  expiresAt: number
+}
+
+type UrlCacheMap = Map<string, CachedUrlEntry>
+type PendingUrlMap = Map<string, Promise<string>>
+
 export default function MaterialsPage({
   profile,
   materials,
@@ -127,7 +135,7 @@ export default function MaterialsPage({
   const [collapsedChapters, setCollapsedChapters] = useState<Record<string, boolean>>({})
 
   // State Form Upload Materi (Guru)
-  const [uploadChapterSelect, setUploadChapterSelect] = useState<string>(NEW_CHAPTER_VALUE)
+  const [uploadChapterSelect, setUploadChapterSelect] = useState<string>('')
   const [uploadNewChapter, setUploadNewChapter] = useState('')
   const [uploadTitle, setUploadTitle] = useState('')
   const [uploadDescription, setUploadDescription] = useState('')
@@ -143,8 +151,8 @@ export default function MaterialsPage({
   const [editClassIds, setEditClassIds] = useState<string[]>([])
   const [editBusy, setEditBusy] = useState(false)
 
-  const urlCacheRef = useRef<Map<string, { url: string; expiresAt: number }>>(new Map())
-  const pendingUrlRef = useRef<Map<string, Promise<string>>>(new Map())
+  const urlCacheRef = useRef<UrlCacheMap>(new Map())
+  const pendingUrlRef = useRef<PendingUrlMap>(new Map())
   const activeOverlayRef = useRef<OverlayType | null>(null)
   const selectedChapterRef = useRef<string | null>(null)
 
@@ -288,6 +296,49 @@ export default function MaterialsPage({
     return chapterGroups.find((g) => g.name === selectedChapter) || null
   }, [selectedChapter, chapterGroups])
 
+  // Daftar Bab yang terfilter otomatis berdasarkan kelas penerima pada modal Unggah Materi
+  const uploadFilteredChapterGroups = useMemo<ChapterGroup[]>(() => {
+    if (uploadClassIds.length === 0) return []
+
+    return chapterGroups
+      .filter((g) => g.name !== 'Materi Umum')
+      .map((g) => {
+        const matchingItems = g.items.filter((item) =>
+          (item.material_targets || []).some((t) => uploadClassIds.includes(t.class_id))
+        )
+        return {
+          ...g,
+          items: matchingItems,
+        }
+      })
+      .filter((g) => g.items.length > 0)
+  }, [chapterGroups, uploadClassIds])
+
+  // Sinkronkan pilihan Bab setiap kali Kelas penerima berubah
+  useEffect(() => {
+    if (uploadClassIds.length === 0) {
+      if (uploadChapterSelect !== '') {
+        setUploadChapterSelect('')
+      }
+      return
+    }
+
+    if (uploadChapterSelect === NEW_CHAPTER_VALUE) {
+      return
+    }
+
+    const isCurrentValid = uploadFilteredChapterGroups.some(
+      (g) => g.name === uploadChapterSelect
+    )
+    if (!isCurrentValid) {
+      if (uploadFilteredChapterGroups.length > 0) {
+        setUploadChapterSelect(uploadFilteredChapterGroups[0].name)
+      } else {
+        setUploadChapterSelect(NEW_CHAPTER_VALUE)
+      }
+    }
+  }, [uploadClassIds, uploadFilteredChapterGroups, uploadChapterSelect])
+
   const getOrFetchSignedUrl = useCallback((filePath: string): Promise<string> => {
     const cached = urlCacheRef.current.get(filePath)
     if (cached && cached.expiresAt > Date.now()) {
@@ -398,24 +449,26 @@ export default function MaterialsPage({
   function openUploadModal(presetChapter?: string) {
     const targetGroup = presetChapter
       ? chapterGroups.find((g) => g.name === presetChapter)
-      : chapterGroups[0]
+      : undefined
 
     if (targetGroup && targetGroup.name !== 'Materi Umum') {
+      setUploadClassIds(targetGroup.classIds)
       setUploadChapterSelect(targetGroup.name)
       setUploadNewChapter('')
-      setUploadClassIds(targetGroup.classIds)
     } else if (presetChapter) {
+      setUploadClassIds([])
       setUploadChapterSelect(NEW_CHAPTER_VALUE)
       setUploadNewChapter(presetChapter)
-      setUploadClassIds([])
-    } else if (chapterGroups.length > 0 && chapterGroups[0].name !== 'Materi Umum') {
-      setUploadChapterSelect(chapterGroups[0].name)
-      setUploadNewChapter('')
-      setUploadClassIds(chapterGroups[0].classIds)
     } else {
-      setUploadChapterSelect(NEW_CHAPTER_VALUE)
+      const initialClassIds =
+        teacherClassFilter !== 'all'
+          ? [teacherClassFilter]
+          : classes.length === 1
+            ? [classes[0].id]
+            : []
+      setUploadClassIds(initialClassIds)
+      setUploadChapterSelect('')
       setUploadNewChapter('')
-      setUploadClassIds([])
     }
 
     setUploadTitle('')
@@ -423,16 +476,6 @@ export default function MaterialsPage({
     setUploadFile(null)
     pushOverlayHistory('upload')
     setOpen(true)
-  }
-
-  function handleUploadChapterChange(val: string) {
-    setUploadChapterSelect(val)
-    if (val !== NEW_CHAPTER_VALUE) {
-      const grp = chapterGroups.find((g) => g.name === val)
-      if (grp && grp.classIds.length > 0) {
-        setUploadClassIds(grp.classIds)
-      }
-    }
   }
 
   function handleUploadFileChange(file: File | null) {
@@ -453,6 +496,11 @@ export default function MaterialsPage({
     e.preventDefault()
     if (busy) return
 
+    if (uploadClassIds.length === 0) {
+      toastError('Pilih minimal satu kelas penerima materi terlebih dahulu.')
+      return
+    }
+
     const finalChapter =
       uploadChapterSelect === NEW_CHAPTER_VALUE
         ? uploadNewChapter.trim()
@@ -464,10 +512,6 @@ export default function MaterialsPage({
     }
     if (!uploadTitle.trim()) {
       toastError('Judul sub bab / materi wajib diisi.')
-      return
-    }
-    if (uploadClassIds.length === 0) {
-      toastError('Pilih minimal satu kelas penerima materi.')
       return
     }
     if (!uploadFile) {
@@ -871,8 +915,8 @@ export default function MaterialsPage({
     .filter((name) => name !== 'Materi Umum')
 
   const selectedUploadGroup =
-    uploadChapterSelect !== NEW_CHAPTER_VALUE
-      ? chapterGroups.find((g) => g.name === uploadChapterSelect)
+    uploadChapterSelect && uploadChapterSelect !== NEW_CHAPTER_VALUE
+      ? uploadFilteredChapterGroups.find((g) => g.name === uploadChapterSelect)
       : undefined
 
   return (
@@ -1192,70 +1236,7 @@ export default function MaterialsPage({
       {open && (
         <Modal title="Unggah Materi / Sub Bab PDF" onClose={() => closeOverlay('upload')}>
           <form onSubmit={save}>
-            <Field label="Pilih Bab">
-              <select
-                value={uploadChapterSelect}
-                onChange={(e) => handleUploadChapterChange(e.target.value)}
-              >
-                {existingChapterNames.map((chName) => {
-                  const cnt = chapterGroups.find((g) => g.name === chName)?.items.length || 0
-                  return (
-                    <option key={chName} value={chName}>
-                      {chName} ({cnt} sub bab)
-                    </option>
-                  )
-                })}
-                <option value={NEW_CHAPTER_VALUE}>+ Buat Bab Baru...</option>
-              </select>
-            </Field>
-
-            {uploadChapterSelect === NEW_CHAPTER_VALUE ? (
-              <Field label="Nama Bab Baru">
-                <input
-                  value={uploadNewChapter}
-                  onChange={(e) => setUploadNewChapter(e.target.value)}
-                  placeholder="Contoh: BAB 2 Teknologi Informasi dan Komunikasi"
-                  autoFocus
-                  required
-                />
-                <small>
-                  Gunakan awalan konsisten seperti <b>BAB 1 ...</b>, <b>BAB 2 ...</b> agar urutan Bab otomatis rapi.
-                </small>
-              </Field>
-            ) : (
-              selectedUploadGroup && (
-                <div className="sub-panel" style={{ marginBottom: '12px' }}>
-                  <small style={{ display: 'block', fontWeight: 600, color: 'var(--text)' }}>
-                    Sub bab yang sudah ada di Bab ini ({selectedUploadGroup.items.length}):
-                  </small>
-                  <small style={{ display: 'block', marginTop: '4px' }}>
-                    {selectedUploadGroup.items.map((item) => item.title).join(' · ')}
-                  </small>
-                </div>
-              )
-            )}
-
-            <Field label="Berkas PDF Sub Bab (maksimal 10 MB)">
-              <input
-                type="file"
-                accept="application/pdf,.pdf"
-                onChange={(e) => handleUploadFileChange(e.target.files?.[0] || null)}
-                required
-              />
-            </Field>
-
-            <Field label="Judul Sub Bab / Materi">
-              <input
-                value={uploadTitle}
-                onChange={(e) => setUploadTitle(e.target.value)}
-                placeholder="Contoh: 03_C_Representasi_Data atau C. Representasi Data"
-                required
-              />
-              <small>
-                Otomatis terisi dari nama file PDF saat dipilih dan dapat Anda ubah sesuai urutan sub bab.
-              </small>
-            </Field>
-
+            {/* URUTAN 1: PILIH KELAS PENERIMA TERLEBIH DAHULU */}
             <div className="field">
               <div
                 style={{
@@ -1305,6 +1286,84 @@ export default function MaterialsPage({
                 })}
               </div>
             </div>
+
+            {/* URUTAN 2: PILIH BAB (OTOMATIS MENYESUAIKAN KELAS YANG DIPILIH) */}
+            <Field label="Pilih Bab">
+              <select
+                value={uploadChapterSelect}
+                onChange={(e) => setUploadChapterSelect(e.target.value)}
+                disabled={uploadClassIds.length === 0}
+                required
+              >
+                {uploadClassIds.length === 0 ? (
+                  <option value="">-- Pilih kelas penerima terlebih dahulu --</option>
+                ) : (
+                  <>
+                    {uploadFilteredChapterGroups.map((grp) => (
+                      <option key={grp.name} value={grp.name}>
+                        {grp.name} ({grp.items.length} sub bab)
+                      </option>
+                    ))}
+                    <option value={NEW_CHAPTER_VALUE}>+ Buat Bab Baru...</option>
+                  </>
+                )}
+              </select>
+              {uploadClassIds.length === 0 && (
+                <small>
+                  Centang minimal satu kelas di atas agar daftar Bab yang sesuai ditampilkan.
+                </small>
+              )}
+            </Field>
+
+            {uploadClassIds.length > 0 && uploadChapterSelect === NEW_CHAPTER_VALUE && (
+              <Field label="Nama Bab Baru">
+                <input
+                  value={uploadNewChapter}
+                  onChange={(e) => setUploadNewChapter(e.target.value)}
+                  placeholder="Contoh: BAB 2 Teknologi Informasi dan Komunikasi"
+                  autoFocus
+                  required
+                />
+                <small>
+                  Gunakan awalan konsisten seperti <b>BAB 1 ...</b>, <b>BAB 2 ...</b> agar urutan Bab otomatis rapi.
+                </small>
+              </Field>
+            )}
+
+            {uploadClassIds.length > 0 &&
+              uploadChapterSelect !== NEW_CHAPTER_VALUE &&
+              selectedUploadGroup && (
+                <div className="sub-panel" style={{ marginBottom: '12px' }}>
+                  <small style={{ display: 'block', fontWeight: 600, color: 'var(--text)' }}>
+                    Sub bab yang sudah ada di Bab ini ({selectedUploadGroup.items.length}):
+                  </small>
+                  <small style={{ display: 'block', marginTop: '4px' }}>
+                    {selectedUploadGroup.items.map((item) => item.title).join(' · ')}
+                  </small>
+                </div>
+              )}
+
+            {/* URUTAN 3: BERKAS PDF & JUDUL SUB BAB */}
+            <Field label="Berkas PDF Sub Bab (maksimal 10 MB)">
+              <input
+                type="file"
+                accept="application/pdf,.pdf"
+                onChange={(e) => handleUploadFileChange(e.target.files?.[0] || null)}
+                required
+              />
+            </Field>
+
+            <Field label="Judul Sub Bab / Materi">
+              <input
+                value={uploadTitle}
+                onChange={(e) => setUploadTitle(e.target.value)}
+                placeholder="Contoh: 03_C_Representasi_Data atau C. Representasi Data"
+                required
+              />
+              <small>
+                Otomatis terisi dari nama file PDF saat dipilih dan dapat Anda ubah sesuai urutan sub bab.
+              </small>
+            </Field>
 
             <Field label="Deskripsi Singkat Sub Bab (opsional)">
               <textarea
