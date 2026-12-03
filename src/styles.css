@@ -2085,3 +2085,257 @@ tbody tr {
     -webkit-backdrop-filter: blur(24px) saturate(180%);
   }
 }
+
+
+/* ==================== NAVIGASI BAB & SUB BAB (FROST UI) ==================== */
+.chapter-search-bar {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.chapter-search-bar input {
+  flex: 1;
+  background: var(--input-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  color: var(--text);
+}
+
+.chapter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.chapter-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+.chapter-card:hover {
+  border-color: var(--accent-border);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.chapter-card-top {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.chapter-card-title {
+  font-size: 16.5px;
+  font-weight: 700;
+  margin: var(--space-3) 0 var(--space-2);
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.chapter-card-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.chapter-card-footer {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-hairline);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.chapter-card-footer b {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.chapter-detail-banner {
+  padding: var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  margin-bottom: var(--space-4);
+}
+.chapter-detail-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-3);
+}
+.chapter-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  border: 1px solid var(--border-input);
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 13px;
+}
+.chapter-back-btn:hover {
+  background: var(--accent-subtle);
+  border-color: var(--accent-border);
+}
+.chapter-detail-info h2 {
+  font-size: 19px;
+  font-weight: 700;
+  margin: var(--space-2) 0 4px;
+}
+.chapter-detail-info p {
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.subchapter-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 7px;
+  background: var(--accent-subtle);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* Pengelompokan Bab di Halaman Guru */
+.teacher-chapter-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.teacher-chapter-group {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.teacher-chapter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.teacher-chapter-toggle {
+  flex: 1;
+  min-width: 240px;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  background: transparent;
+  border: none;
+  padding: 4px;
+  color: var(--text);
+}
+.teacher-chapter-toggle h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+.chapter-chevron {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  font-weight: 700;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* Grid Checkbox Kelas di Modal Upload / Edit */
+.class-check-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 190px;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--input-bg);
+  border: 1px solid var(--border-input);
+}
+.class-check-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+.class-check-item.checked {
+  background: var(--accent-subtle);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
+}
+.class-check-item input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.mini-chip-btn {
+  padding: 3px 9px;
+  font-size: 11.5px;
+  border-radius: 7px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border-input);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .chapter-grid {
+    grid-template-columns: 1fr;
+  }
+  .teacher-chapter-head .primary {
+    width: 100%;
+  }
+  .class-check-grid {
+    grid-template-columns: 1fr;
+  }
+}

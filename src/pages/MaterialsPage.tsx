@@ -1,6 +1,6 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ClassRoom, Material, Profile } from '../lib/types'
-import { createMaterial, deleteMaterial, signedUrl } from '../lib/api'
+import { createMaterial, deleteMaterial, signedUrl, updateMaterial } from '../lib/api'
 import { Empty, Field, Modal, PageHead, fmt } from '../components/UI'
 import { ConfirmDialog, useToast } from '../components/Toast'
 import ReadingStatusBadge from '../components/ReadingStatusBadge'
@@ -60,9 +60,40 @@ function downloadCsvFile(
   URL.revokeObjectURL(url)
 }
 
-const URL_CACHE_TTL_MS = 45 * 60 * 1000
+function parseChapterLabel(rawName: string, index: number) {
+  const trimmed = rawName.trim()
+  const match = trimmed.match(/^(BAB\s*[0-9IVXivx]+)\s*[:.\-–]?\s*(.*)$/i)
+  if (match) {
+    const badge = match[1].toUpperCase().replace(/\s+/g, ' ')
+    const rest = match[2].trim()
+    return {
+      badge,
+      heading: rest || badge,
+    }
+  }
+  if (trimmed === 'Materi Umum') {
+    return {
+      badge: 'UMUM',
+      heading: 'Materi Umum',
+    }
+  }
+  return {
+    badge: `BAB ${index + 1}`,
+    heading: trimmed,
+  }
+}
 
-type OverlayType = 'viewer' | 'summary' | 'upload'
+const URL_CACHE_TTL_MS = 45 * 60 * 1000
+const NEW_CHAPTER_VALUE = '__NEW_CHAPTER__'
+
+type OverlayType = 'viewer' | 'summary' | 'upload' | 'edit'
+
+type ChapterGroup = {
+  name: string
+  items: Material[]
+  classIds: string[]
+  classNames: string[]
+}
 
 export default function MaterialsPage({
   profile,
@@ -86,9 +117,40 @@ export default function MaterialsPage({
   const [busy, setBusy] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Material | null>(null)
 
+  // Navigasi Bab -> Sub Bab untuk Peserta Didik
+  const [selectedChapter, setSelectedChapter] = useState<string | null>(null)
+  const [studentSearch, setStudentSearch] = useState('')
+
+  // Filter & akordeon Bab untuk Akun Guru
+  const [teacherSearch, setTeacherSearch] = useState('')
+  const [teacherClassFilter, setTeacherClassFilter] = useState('all')
+  const [collapsedChapters, setCollapsedChapters] = useState<Record<string, boolean>>({})
+
+  // State Form Upload Materi (Guru)
+  const [uploadChapterSelect, setUploadChapterSelect] = useState<string>(NEW_CHAPTER_VALUE)
+  const [uploadNewChapter, setUploadNewChapter] = useState('')
+  const [uploadTitle, setUploadTitle] = useState('')
+  const [uploadDescription, setUploadDescription] = useState('')
+  const [uploadClassIds, setUploadClassIds] = useState<string[]>([])
+  const [uploadFile, setUploadFile] = useState<File | null>(null)
+
+  // State Modal Edit Sub Bab / Bab (Guru)
+  const [editTarget, setEditTarget] = useState<Material | null>(null)
+  const [editChapterSelect, setEditChapterSelect] = useState<string>(NEW_CHAPTER_VALUE)
+  const [editNewChapter, setEditNewChapter] = useState('')
+  const [editTitle, setEditTitle] = useState('')
+  const [editDescription, setEditDescription] = useState('')
+  const [editClassIds, setEditClassIds] = useState<string[]>([])
+  const [editBusy, setEditBusy] = useState(false)
+
   const urlCacheRef = useRef<Map<string, { url: string; expiresAt: number }>>(new Map())
   const pendingUrlRef = useRef<Map<string, Promise<string>>>(new Map())
   const activeOverlayRef = useRef<OverlayType | null>(null)
+  const selectedChapterRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    selectedChapterRef.current = selectedChapter
+  }, [selectedChapter])
 
   const pushOverlayHistory = useCallback((overlay: OverlayType) => {
     if (typeof window === 'undefined') return
@@ -104,6 +166,7 @@ export default function MaterialsPage({
     if (overlay === 'viewer') setViewer(null)
     if (overlay === 'summary') setSummaryModal(null)
     if (overlay === 'upload') setOpen(false)
+    if (overlay === 'edit') setEditTarget(null)
 
     if (
       typeof window !== 'undefined' &&
@@ -117,6 +180,28 @@ export default function MaterialsPage({
     }
   }, [])
 
+  const openChapter = useCallback((chapterName: string) => {
+    setSelectedChapter(chapterName)
+    if (typeof window !== 'undefined') {
+      window.history.pushState(
+        { ...(window.history.state || {}), portalChapter: chapterName },
+        ''
+      )
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }, [])
+
+  const closeChapter = useCallback(() => {
+    setSelectedChapter(null)
+    if (
+      typeof window !== 'undefined' &&
+      !activeOverlayRef.current &&
+      window.history.state?.portalChapter
+    ) {
+      window.history.back()
+    }
+  }, [])
+
   useEffect(() => {
     function handlePopState(event: PopStateEvent) {
       const currentOverlay = event.state?.portalOverlay ?? null
@@ -126,6 +211,14 @@ export default function MaterialsPage({
         if (closing === 'viewer') setViewer(null)
         if (closing === 'summary') setSummaryModal(null)
         if (closing === 'upload') setOpen(false)
+        if (closing === 'edit') setEditTarget(null)
+        return
+      }
+
+      const stateChapter =
+        typeof event.state?.portalChapter === 'string' ? event.state.portalChapter : null
+      if (!activeOverlayRef.current && selectedChapterRef.current !== stateChapter) {
+        setSelectedChapter(stateChapter)
       }
     }
 
@@ -139,6 +232,61 @@ export default function MaterialsPage({
   const [loadingDetails, setLoadingDetails] = useState(false)
   const [detailsError, setDetailsError] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | ReadingStatus>('all')
+
+  // Kelompokkan seluruh materi berdasarkan Bab dan urutkan secara alami (Bab 1, 2, ... & Sub Bab A, B, ...)
+  const chapterGroups = useMemo<ChapterGroup[]>(() => {
+    const collator = new Intl.Collator('id', { numeric: true, sensitivity: 'base' })
+    const map = new Map<string, Material[]>()
+
+    for (const m of materials) {
+      const key = (m.chapter || '').trim() || 'Materi Umum'
+      const list = map.get(key)
+      if (list) list.push(m)
+      else map.set(key, [m])
+    }
+
+    const groups: ChapterGroup[] = []
+    for (const [name, items] of map.entries()) {
+      const sortedItems = [...items].sort((a, b) => {
+        const titleDiff = collator.compare(a.title || '', b.title || '')
+        if (titleDiff !== 0) return titleDiff
+        return new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      })
+
+      const classMap = new Map<string, string>()
+      for (const item of sortedItems) {
+        for (const t of item.material_targets || []) {
+          const cname = t.classes?.name || classes.find((c) => c.id === t.class_id)?.name
+          if (t.class_id && cname) {
+            classMap.set(t.class_id, cname)
+          }
+        }
+      }
+
+      const sortedClassEntries = [...classMap.entries()].sort((a, b) =>
+        collator.compare(a[1], b[1])
+      )
+
+      groups.push({
+        name,
+        items: sortedItems,
+        classIds: sortedClassEntries.map(([id]) => id),
+        classNames: sortedClassEntries.map(([, cname]) => cname),
+      })
+    }
+
+    return groups.sort((a, b) => {
+      if (a.name === 'Materi Umum' && b.name !== 'Materi Umum') return 1
+      if (b.name === 'Materi Umum' && a.name !== 'Materi Umum') return -1
+      return collator.compare(a.name, b.name)
+    })
+  }, [materials, classes])
+
+  // Pastikan selectedChapter valid jika data materi berubah
+  const activeChapterGroup = useMemo(() => {
+    if (!selectedChapter) return null
+    return chapterGroups.find((g) => g.name === selectedChapter) || null
+  }, [selectedChapter, chapterGroups])
 
   const getOrFetchSignedUrl = useCallback((filePath: string): Promise<string> => {
     const cached = urlCacheRef.current.get(filePath)
@@ -187,7 +335,8 @@ export default function MaterialsPage({
       await new Promise((resolve) => window.setTimeout(resolve, 300))
       if (cancelled) return
 
-      const prioritized = [...materials].sort((a, b) => {
+      const sourceList = activeChapterGroup ? activeChapterGroup.items : materials
+      const prioritized = [...sourceList].sort((a, b) => {
         const progA = readingProgress.find((p) => p.material_id === a.id)?.status
         const progB = readingProgress.find((p) => p.material_id === b.id)?.status
         const scoreA = progA === 'completed' ? 1 : 0
@@ -211,7 +360,7 @@ export default function MaterialsPage({
     return () => {
       cancelled = true
     }
-  }, [profile.role, materials, readingProgress, getOrFetchSignedUrl])
+  }, [profile.role, materials, activeChapterGroup, readingProgress, getOrFetchSignedUrl])
 
   const loadSummaries = useCallback(async () => {
     if (profile.role !== 'teacher') return
@@ -245,26 +394,169 @@ export default function MaterialsPage({
     }
   }
 
+  // Buka Modal Upload (bisa dipanggil umum atau langsung untuk Bab tertentu)
+  function openUploadModal(presetChapter?: string) {
+    const targetGroup = presetChapter
+      ? chapterGroups.find((g) => g.name === presetChapter)
+      : chapterGroups[0]
+
+    if (targetGroup && targetGroup.name !== 'Materi Umum') {
+      setUploadChapterSelect(targetGroup.name)
+      setUploadNewChapter('')
+      setUploadClassIds(targetGroup.classIds)
+    } else if (presetChapter) {
+      setUploadChapterSelect(NEW_CHAPTER_VALUE)
+      setUploadNewChapter(presetChapter)
+      setUploadClassIds([])
+    } else if (chapterGroups.length > 0 && chapterGroups[0].name !== 'Materi Umum') {
+      setUploadChapterSelect(chapterGroups[0].name)
+      setUploadNewChapter('')
+      setUploadClassIds(chapterGroups[0].classIds)
+    } else {
+      setUploadChapterSelect(NEW_CHAPTER_VALUE)
+      setUploadNewChapter('')
+      setUploadClassIds([])
+    }
+
+    setUploadTitle('')
+    setUploadDescription('')
+    setUploadFile(null)
+    pushOverlayHistory('upload')
+    setOpen(true)
+  }
+
+  function handleUploadChapterChange(val: string) {
+    setUploadChapterSelect(val)
+    if (val !== NEW_CHAPTER_VALUE) {
+      const grp = chapterGroups.find((g) => g.name === val)
+      if (grp && grp.classIds.length > 0) {
+        setUploadClassIds(grp.classIds)
+      }
+    }
+  }
+
+  function handleUploadFileChange(file: File | null) {
+    setUploadFile(file)
+    if (file && !uploadTitle.trim()) {
+      const cleanName = file.name.replace(/\.pdf$/i, '').trim()
+      setUploadTitle(cleanName)
+    }
+  }
+
+  function toggleUploadClass(classId: string) {
+    setUploadClassIds((prev) =>
+      prev.includes(classId) ? prev.filter((id) => id !== classId) : [...prev, classId]
+    )
+  }
+
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (busy) return
+
+    const finalChapter =
+      uploadChapterSelect === NEW_CHAPTER_VALUE
+        ? uploadNewChapter.trim()
+        : uploadChapterSelect.trim()
+
+    if (!finalChapter) {
+      toastError('Silakan pilih atau tuliskan nama Bab terlebih dahulu.')
+      return
+    }
+    if (!uploadTitle.trim()) {
+      toastError('Judul sub bab / materi wajib diisi.')
+      return
+    }
+    if (uploadClassIds.length === 0) {
+      toastError('Pilih minimal satu kelas penerima materi.')
+      return
+    }
+    if (!uploadFile) {
+      toastError('Pilih berkas PDF yang akan diunggah.')
+      return
+    }
+
     setBusy(true)
     try {
-      const f = new FormData(e.currentTarget)
       await createMaterial({
-        title: String(f.get('title')),
-        chapter: String(f.get('chapter')),
-        description: String(f.get('description')),
-        classIds: f.getAll('classes').map(String),
-        file: f.get('file') as File,
+        title: uploadTitle.trim(),
+        chapter: finalChapter,
+        description: uploadDescription.trim(),
+        classIds: uploadClassIds,
+        file: uploadFile,
         teacherId: profile.id,
       })
       closeOverlay('upload')
-      toastSuccess('Materi PDF berhasil diunggah.')
+      setCollapsedChapters((prev) => ({ ...prev, [finalChapter]: false }))
+      toastSuccess(`Sub bab "${uploadTitle.trim()}" berhasil ditambahkan ke ${finalChapter}.`)
       reload()
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Gagal mengunggah materi PDF.')
     } finally {
       setBusy(false)
+    }
+  }
+
+  function openEditModal(m: Material) {
+    const ch = (m.chapter || '').trim()
+    const exists = chapterGroups.some((g) => g.name === ch && g.name !== 'Materi Umum')
+    if (exists) {
+      setEditChapterSelect(ch)
+      setEditNewChapter('')
+    } else {
+      setEditChapterSelect(NEW_CHAPTER_VALUE)
+      setEditNewChapter(ch)
+    }
+    setEditTitle(m.title)
+    setEditDescription(m.description || '')
+    setEditClassIds((m.material_targets || []).map((t) => t.class_id))
+    setEditTarget(m)
+    pushOverlayHistory('edit')
+  }
+
+  function toggleEditClass(classId: string) {
+    setEditClassIds((prev) =>
+      prev.includes(classId) ? prev.filter((id) => id !== classId) : [...prev, classId]
+    )
+  }
+
+  async function handleSaveEdit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!editTarget || editBusy) return
+
+    const finalChapter =
+      editChapterSelect === NEW_CHAPTER_VALUE
+        ? editNewChapter.trim()
+        : editChapterSelect.trim()
+
+    if (!finalChapter) {
+      toastError('Nama Bab wajib diisi.')
+      return
+    }
+    if (!editTitle.trim()) {
+      toastError('Judul sub bab wajib diisi.')
+      return
+    }
+    if (editClassIds.length === 0) {
+      toastError('Pilih minimal satu kelas penerima.')
+      return
+    }
+
+    setEditBusy(true)
+    try {
+      await updateMaterial({
+        id: editTarget.id,
+        title: editTitle.trim(),
+        chapter: finalChapter,
+        description: editDescription.trim(),
+        classIds: editClassIds,
+      })
+      closeOverlay('edit')
+      toastSuccess('Perubahan Bab & sub bab berhasil disimpan.')
+      reload()
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Gagal menyimpan perubahan materi.')
+    } finally {
+      setEditBusy(false)
     }
   }
 
@@ -341,25 +633,263 @@ export default function MaterialsPage({
     downloadCsvFile(`rekap-baca-${safeTitle}-${dateStamp}.csv`, headers, rows)
   }
 
+  // Hasil pencarian cepat untuk Santri pada halaman awal
+  const studentMatchedMaterials = useMemo(() => {
+    const kw = studentSearch.trim().toLowerCase()
+    if (!kw) return []
+    const allSorted = chapterGroups.flatMap((g) => g.items)
+    return allSorted.filter((m) => {
+      const hay = `${m.chapter} ${m.title} ${m.description} ${m.file_name || ''}`.toLowerCase()
+      return hay.includes(kw)
+    })
+  }, [studentSearch, chapterGroups])
+
+  // Kelompok Bab yang terfilter untuk Akun Guru
+  const teacherFilteredGroups = useMemo<ChapterGroup[]>(() => {
+    const kw = teacherSearch.trim().toLowerCase()
+    return chapterGroups
+      .map((group) => {
+        const filteredItems = group.items.filter((m) => {
+          if (teacherClassFilter !== 'all') {
+            const hasClass = (m.material_targets || []).some(
+              (t) => t.class_id === teacherClassFilter
+            )
+            if (!hasClass) return false
+          }
+          if (kw) {
+            const hay = `${group.name} ${m.title} ${m.description} ${m.file_name || ''}`.toLowerCase()
+            if (!hay.includes(kw)) return false
+          }
+          return true
+        })
+
+        return {
+          ...group,
+          items: filteredItems,
+        }
+      })
+      .filter((g) => g.items.length > 0)
+  }, [chapterGroups, teacherSearch, teacherClassFilter])
+
+  const allTeacherChaptersCollapsed =
+    teacherFilteredGroups.length > 0 &&
+    teacherFilteredGroups.every((g) => Boolean(collapsedChapters[g.name]))
+
+  function toggleAllTeacherChapters() {
+    if (allTeacherChaptersCollapsed) {
+      setCollapsedChapters({})
+    } else {
+      const next: Record<string, boolean> = {}
+      for (const g of teacherFilteredGroups) {
+        next[g.name] = true
+      }
+      setCollapsedChapters(next)
+    }
+  }
+
+  // Helper render kartu sub-bab untuk Santri
+  function renderStudentSubChapterCard(m: Material, subIndex: number, showChapterPill = false) {
+    const isOpening = openingId === m.id
+    const myProg = readingProgress.find((item) => item.material_id === m.id)
+    const pct =
+      myProg?.status === 'completed'
+        ? 100
+        : Math.min(100, Math.max(0, Math.round(myProg?.progress_percent || 0)))
+
+    return (
+      <article className="list-item" key={m.id}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '6px',
+              alignItems: 'center',
+              marginBottom: '6px',
+            }}
+          >
+            <span className="subchapter-num">{String(subIndex + 1).padStart(2, '0')}</span>
+            <span
+              style={{
+                background: '#fee2e2',
+                color: '#b91c1c',
+                padding: '3px 8px',
+                borderRadius: '8px',
+                fontWeight: 900,
+                fontSize: '11px',
+              }}
+            >
+              PDF
+            </span>
+            {showChapterPill && <span className="pill">{m.chapter || 'Materi'}</span>}
+            <ReadingStatusBadge progress={myProg} />
+          </div>
+
+          <h3>{m.title}</h3>
+          {m.description && <p style={{ margin: '4px 0 8px' }}>{m.description}</p>}
+          <small>
+            {m.file_name} · {m.file_size ? fmt(Math.round(m.file_size / 1024)) + ' KB' : '-'}
+          </small>
+
+          <div className="card-progress-wrap" style={{ maxWidth: '460px' }}>
+            <div className="card-progress-meta">
+              <span>Progres Membaca</span>
+              <b>{pct}%</b>
+            </div>
+            <div className="card-progress-track">
+              <span
+                className={`card-progress-fill ${pct === 100 ? 'done' : ''}`}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="actions" style={{ marginTop: 0, paddingTop: 0, flexShrink: 0 }}>
+          <button
+            className="primary"
+            disabled={isOpening}
+            onMouseEnter={() => {
+              if (m.file_path) getOrFetchSignedUrl(m.file_path).catch(() => {})
+            }}
+            onClick={() => view(m)}
+          >
+            {isOpening ? 'Membuka...' : pct === 100 ? '📖 Baca Ulang' : '📖 Baca Materi'}
+          </button>
+        </div>
+      </article>
+    )
+  }
+
+  // Helper render kartu sub-bab untuk Guru
+  function renderTeacherSubChapterCard(m: Material, subIndex: number) {
+    const matSummaries = summaries.filter((s) => s.material_id === m.id)
+    const totalCompleted = matSummaries.reduce((sum, s) => sum + s.completed_students, 0)
+    const totalReading = matSummaries.reduce((sum, s) => sum + s.reading_students, 0)
+    const totalTarget = matSummaries.reduce((sum, s) => sum + s.target_students, 0)
+    const isOpening = openingId === m.id
+    const teacherPct =
+      totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0
+
+    const targetNames = (m.material_targets || [])
+      .map((t) => t.classes?.name || classes.find((c) => c.id === t.class_id)?.name)
+      .filter(Boolean)
+
+    return (
+      <article className="list-item" key={m.id}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '6px',
+              alignItems: 'center',
+              marginBottom: '6px',
+            }}
+          >
+            <span className="subchapter-num">{String(subIndex + 1).padStart(2, '0')}</span>
+            <span
+              style={{
+                background: '#fee2e2',
+                color: '#b91c1c',
+                padding: '3px 8px',
+                borderRadius: '8px',
+                fontWeight: 900,
+                fontSize: '11px',
+              }}
+            >
+              PDF
+            </span>
+            {targetNames.map((cname) => (
+              <span key={cname} className="pill">
+                {cname}
+              </span>
+            ))}
+          </div>
+
+          <h3>{m.title}</h3>
+          {m.description && <p style={{ margin: '4px 0 8px' }}>{m.description}</p>}
+          <small>
+            {m.file_name} · {m.file_size ? fmt(Math.round(m.file_size / 1024)) + ' KB' : '-'}
+          </small>
+
+          <div
+            className="sub-panel"
+            style={{ marginTop: '10px', marginBottom: 0, maxWidth: '520px' }}
+          >
+            <div className="card-progress-meta">
+              <span style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                ✓ Selesai: {totalCompleted} / {totalTarget} santri
+              </span>
+              <b>{teacherPct}%</b>
+            </div>
+            <div className="card-progress-track" style={{ margin: '6px 0' }}>
+              <span
+                className="card-progress-fill done"
+                style={{ width: `${teacherPct}%` }}
+              />
+            </div>
+            {totalReading > 0 && (
+              <div style={{ color: '#b45309', fontSize: '0.8rem' }}>
+                • {totalReading} santri sedang membaca
+              </div>
+            )}
+            {matSummaries.length > 0 && (
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.78rem', marginTop: '3px' }}>
+                {matSummaries
+                  .map((s) => `${s.class_name} (${s.completed_students}/${s.target_students})`)
+                  .join(' · ')}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="actions" style={{ marginTop: 0, paddingTop: 0, flexShrink: 0 }}>
+          <button
+            disabled={isOpening}
+            onMouseEnter={() => {
+              if (m.file_path) getOrFetchSignedUrl(m.file_path).catch(() => {})
+            }}
+            onClick={() => view(m)}
+          >
+            {isOpening ? 'Membuka...' : '👁 Pratinjau'}
+          </button>
+          <button onClick={() => openReadingSummary(m, true)}>
+            Rekap Baca ({totalCompleted}/{totalTarget})
+          </button>
+          <button onClick={() => openEditModal(m)}>Edit</button>
+          <button className="danger" onClick={() => setDeleteTarget(m)}>
+            Hapus
+          </button>
+        </div>
+      </article>
+    )
+  }
+
+  const existingChapterNames = chapterGroups
+    .map((g) => g.name)
+    .filter((name) => name !== 'Materi Umum')
+
+  const selectedUploadGroup =
+    uploadChapterSelect !== NEW_CHAPTER_VALUE
+      ? chapterGroups.find((g) => g.name === uploadChapterSelect)
+      : undefined
+
   return (
     <>
       <PageHead
-        title={profile.role === 'teacher' ? 'Materi PDF' : 'Materi Pembelajaran'}
+        title={profile.role === 'teacher' ? 'Materi PDF per Bab' : 'Materi Pembelajaran'}
         text={
           profile.role === 'teacher'
-            ? 'Unggah PDF dan pantau status selesai membaca santri.'
-            : 'Baca materi yang ditujukan untuk kelas Anda dan pantau progres bacaan.'
+            ? 'Kelola materi berdasarkan Bab dan Sub Bab, lalu pantau progres membaca santri.'
+            : activeChapterGroup
+              ? 'Pilih sub bab di bawah ini untuk mulai membaca modul PDF.'
+              : 'Pilih Bab terlebih dahulu untuk membuka materi pembelajaran per sub bab.'
         }
         action={
           profile.role === 'teacher' ? (
-            <button
-              className="primary"
-              onClick={() => {
-                pushOverlayHistory('upload')
-                setOpen(true)
-              }}
-            >
-              + Unggah PDF
+            <button className="primary" onClick={() => openUploadModal()}>
+              + Unggah Materi / Sub Bab
             </button>
           ) : undefined
         }
@@ -367,176 +897,522 @@ export default function MaterialsPage({
 
       {materials.length === 0 ? (
         <Empty text="Belum ada materi untuk kelas ini." />
-      ) : (
-        <div className="list">
-          {materials.map((m) => {
-            const matSummaries = summaries.filter((s) => s.material_id === m.id)
-            const totalCompleted = matSummaries.reduce((sum, s) => sum + s.completed_students, 0)
-            const totalReading = matSummaries.reduce((sum, s) => sum + s.reading_students, 0)
-            const totalTarget = matSummaries.reduce((sum, s) => sum + s.target_students, 0)
-            const isOpening = openingId === m.id
+      ) : profile.role === 'student' ? (
+        /* ==================== TAMPILAN PESERTA DIDIK (BAB -> SUB BAB) ==================== */
+        activeChapterGroup ? (
+          <div>
+            {(() => {
+              const chapterIdx = chapterGroups.findIndex(
+                (g) => g.name === activeChapterGroup.name
+              )
+              const parsed = parseChapterLabel(activeChapterGroup.name, Math.max(0, chapterIdx))
+              const totalSub = activeChapterGroup.items.length
+              const completedSub = activeChapterGroup.items.filter(
+                (m) => readingProgress.find((rp) => rp.material_id === m.id)?.status === 'completed'
+              ).length
+              const avgPct =
+                totalSub > 0
+                  ? Math.round(
+                      activeChapterGroup.items.reduce((sum, m) => {
+                        const rp = readingProgress.find((p) => p.material_id === m.id)
+                        const val =
+                          rp?.status === 'completed'
+                            ? 100
+                            : Math.min(100, Math.max(0, rp?.progress_percent || 0))
+                        return sum + val
+                      }, 0) / totalSub
+                    )
+                  : 0
 
-            const myProg =
-              profile.role === 'student'
-                ? readingProgress.find((item) => item.material_id === m.id)
-                : undefined
-            const pct =
-              myProg?.status === 'completed'
-                ? 100
-                : Math.min(100, Math.max(0, Math.round(myProg?.progress_percent || 0)))
-
-            const teacherPct =
-              totalTarget > 0 ? Math.min(100, Math.round((totalCompleted / totalTarget) * 100)) : 0
-
-            return (
-              <article className="list-item" key={m.id}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      gap: '6px',
-                      alignItems: 'center',
-                      marginBottom: '6px',
-                    }}
-                  >
-                    <span
-                      style={{
-                        background: '#fee2e2',
-                        color: '#b91c1c',
-                        padding: '3px 8px',
-                        borderRadius: '8px',
-                        fontWeight: 900,
-                        fontSize: '11px',
-                      }}
+              return (
+                <div className="chapter-detail-banner">
+                  <div className="chapter-detail-top">
+                    <button
+                      type="button"
+                      className="chapter-back-btn"
+                      onClick={closeChapter}
                     >
-                      PDF
+                      ← Kembali ke Daftar Bab
+                    </button>
+                    <span
+                      className={
+                        completedSub === totalSub && totalSub > 0
+                          ? 'status graded'
+                          : completedSub > 0
+                            ? 'status pending'
+                            : 'status'
+                      }
+                    >
+                      {completedSub === totalSub && totalSub > 0
+                        ? '✓ Bab Selesai'
+                        : `${completedSub}/${totalSub} Sub Bab Selesai`}
                     </span>
-                    <span className="pill">{m.chapter || 'Materi'}</span>
-                    {profile.role === 'student' && <ReadingStatusBadge progress={myProg} />}
                   </div>
 
-                  <h3>{m.title}</h3>
-                  {m.description && <p style={{ margin: '4px 0 8px' }}>{m.description}</p>}
-                  <small>
-                    {m.file_name} · {m.file_size ? fmt(Math.round(m.file_size / 1024)) + ' KB' : '-'}
-                  </small>
+                  <div className="chapter-detail-info">
+                    <span className="pill">{parsed.badge}</span>
+                    <h2>{parsed.heading}</h2>
+                    <p>
+                      Menampilkan {totalSub} materi sub bab secara berurutan pada bab ini.
+                    </p>
+                  </div>
 
-                  {/* Progress Bar Visual untuk Santri */}
-                  {profile.role === 'student' && (
-                    <div className="card-progress-wrap" style={{ maxWidth: '460px' }}>
-                      <div className="card-progress-meta">
-                        <span>Progres Membaca</span>
-                        <b>{pct}%</b>
-                      </div>
-                      <div className="card-progress-track">
-                        <span
-                          className={`card-progress-fill ${pct === 100 ? 'done' : ''}`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
+                  <div className="card-progress-wrap" style={{ marginTop: '14px' }}>
+                    <div className="card-progress-meta">
+                      <span>Progres Keseluruhan Bab</span>
+                      <b>{avgPct}%</b>
                     </div>
-                  )}
+                    <div className="card-progress-track">
+                      <span
+                        className={`card-progress-fill ${avgPct === 100 ? 'done' : ''}`}
+                        style={{ width: `${avgPct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )
+            })()}
 
-                  {/* Progress Bar & Ringkasan Baca untuk Guru */}
-                  {profile.role === 'teacher' && (
-                    <div
-                      className="sub-panel"
-                      style={{ marginTop: '10px', marginBottom: 0, maxWidth: '520px' }}
+            <div className="list">
+              {activeChapterGroup.items.map((m, idx) => renderStudentSubChapterCard(m, idx, false))}
+            </div>
+          </div>
+        ) : (
+          <div>
+            {/* Kolom Pencarian Cepat Sub Bab / Bab */}
+            <div className="chapter-search-bar">
+              <input
+                type="search"
+                placeholder="Cari judul bab atau sub bab..."
+                value={studentSearch}
+                onChange={(e) => setStudentSearch(e.target.value)}
+              />
+              {studentSearch.trim() && (
+                <button type="button" onClick={() => setStudentSearch('')}>
+                  Reset
+                </button>
+              )}
+            </div>
+
+            {studentSearch.trim() ? (
+              studentMatchedMaterials.length === 0 ? (
+                <Empty text={`Tidak ada bab atau sub bab yang cocok dengan "${studentSearch}".`} />
+              ) : (
+                <div className="list">
+                  {studentMatchedMaterials.map((m, idx) =>
+                    renderStudentSubChapterCard(m, idx, true)
+                  )}
+                </div>
+              )
+            ) : (
+              /* Grid Pilihan Bab (Tampilan Awal Peserta Didik) */
+              <div className="chapter-grid">
+                {chapterGroups.map((group, idx) => {
+                  const parsed = parseChapterLabel(group.name, idx)
+                  const totalSub = group.items.length
+                  const completedSub = group.items.filter(
+                    (m) =>
+                      readingProgress.find((rp) => rp.material_id === m.id)?.status === 'completed'
+                  ).length
+                  const startedSub = group.items.filter((m) => {
+                    const st = readingProgress.find((rp) => rp.material_id === m.id)?.status
+                    return st === 'reading' || st === 'completed'
+                  }).length
+
+                  const avgPct =
+                    totalSub > 0
+                      ? Math.round(
+                          group.items.reduce((sum, m) => {
+                            const rp = readingProgress.find((p) => p.material_id === m.id)
+                            const val =
+                              rp?.status === 'completed'
+                                ? 100
+                                : Math.min(100, Math.max(0, rp?.progress_percent || 0))
+                            return sum + val
+                          }, 0) / totalSub
+                        )
+                      : 0
+
+                  const isDone = completedSub === totalSub && totalSub > 0
+
+                  return (
+                    <button
+                      type="button"
+                      key={group.name}
+                      className="chapter-card"
+                      onClick={() => openChapter(group.name)}
                     >
-                      <div className="card-progress-meta">
-                        <span style={{ fontWeight: 600, color: '#0f766e' }}>
-                          ✓ Selesai: {totalCompleted} / {totalTarget} santri
-                        </span>
-                        <b>{teacherPct}%</b>
-                      </div>
-                      <div className="card-progress-track" style={{ margin: '6px 0' }}>
+                      <div className="chapter-card-top">
+                        <span className="pill">{parsed.badge}</span>
                         <span
-                          className="card-progress-fill done"
-                          style={{ width: `${teacherPct}%` }}
-                        />
+                          className={
+                            isDone
+                              ? 'status graded'
+                              : startedSub > 0
+                                ? 'status pending'
+                                : 'status'
+                          }
+                        >
+                          {isDone
+                            ? '✓ Selesai'
+                            : startedSub > 0
+                              ? 'Sedang Dipelajari'
+                              : 'Belum Dibaca'}
+                        </span>
                       </div>
-                      {totalReading > 0 && (
-                        <div style={{ color: '#b45309', fontSize: '0.8rem' }}>
-                          • {totalReading} santri sedang membaca
-                        </div>
-                      )}
-                      {matSummaries.length > 0 && (
-                        <div style={{ color: '#64748b', fontSize: '0.78rem', marginTop: '3px' }}>
-                          {matSummaries
-                            .map((s) => `${s.class_name} (${s.completed_students}/${s.target_students})`)
-                            .join(' · ')}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
 
-                <div className="actions" style={{ marginTop: 0, paddingTop: 0, flexShrink: 0 }}>
-                  <button
-                    disabled={isOpening}
-                    onMouseEnter={() => {
-                      if (m.file_path) getOrFetchSignedUrl(m.file_path).catch(() => {})
-                    }}
-                    onClick={() => view(m)}
-                  >
-                    {isOpening
-                      ? 'Membuka...'
-                      : profile.role === 'student'
-                        ? pct === 100
-                          ? '📖 Baca Ulang'
-                          : '📖 Baca Materi'
-                        : '👁 Pratinjau'}
-                  </button>
-                  {profile.role === 'teacher' && (
-                    <button onClick={() => openReadingSummary(m, true)}>
-                      Rekap Baca ({totalCompleted}/{totalTarget})
+                      <h3 className="chapter-card-title">{parsed.heading}</h3>
+
+                      <div className="chapter-card-meta">
+                        <span>📚 {totalSub} Sub Bab</span>
+                        <span>•</span>
+                        <span>
+                          {completedSub}/{totalSub} selesai
+                        </span>
+                      </div>
+
+                      <div className="card-progress-wrap" style={{ width: '100%' }}>
+                        <div className="card-progress-meta">
+                          <span>Progres Bab</span>
+                          <b>{avgPct}%</b>
+                        </div>
+                        <div className="card-progress-track">
+                          <span
+                            className={`card-progress-fill ${isDone ? 'done' : ''}`}
+                            style={{ width: `${avgPct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="chapter-card-footer">
+                        <span>Lihat daftar sub bab</span>
+                        <b>Buka Sub Bab →</b>
+                      </div>
                     </button>
-                  )}
-                  {profile.role === 'teacher' && (
-                    <button className="danger" onClick={() => setDeleteTarget(m)}>
-                      Hapus
-                    </button>
-                  )}
-                </div>
-              </article>
-            )
-          })}
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )
+      ) : (
+        /* ==================== TAMPILAN AKUN GURU (TERKELOMPOK PER BAB) ==================== */
+        <div>
+          <div className="filters">
+            <input
+              placeholder="Cari nama Bab, sub bab, atau file PDF..."
+              value={teacherSearch}
+              onChange={(e) => setTeacherSearch(e.target.value)}
+            />
+            <select
+              value={teacherClassFilter}
+              onChange={(e) => setTeacherClassFilter(e.target.value)}
+            >
+              <option value="all">Semua Kelas ({classes.length})</option>
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={toggleAllTeacherChapters}>
+              {allTeacherChaptersCollapsed ? '▾ Buka Semua Bab' : '▸ Lipat Semua Bab'}
+            </button>
+          </div>
+
+          {teacherFilteredGroups.length === 0 ? (
+            <Empty text="Tidak ada Bab atau sub bab yang cocok dengan filter." />
+          ) : (
+            <div className="teacher-chapter-list">
+              {teacherFilteredGroups.map((group, idx) => {
+                const parsed = parseChapterLabel(group.name, idx)
+                const isCollapsed = Boolean(collapsedChapters[group.name])
+
+                return (
+                  <section className="teacher-chapter-group" key={group.name}>
+                    <div className="teacher-chapter-head">
+                      <button
+                        type="button"
+                        className="teacher-chapter-toggle"
+                        onClick={() =>
+                          setCollapsedChapters((prev) => ({
+                            ...prev,
+                            [group.name]: !prev[group.name],
+                          }))
+                        }
+                      >
+                        <span className="chapter-chevron">{isCollapsed ? '▸' : '▾'}</span>
+                        <div style={{ textAlign: 'left', minWidth: 0 }}>
+                          <div
+                            style={{
+                              display: 'flex',
+                              flexWrap: 'wrap',
+                              gap: '6px',
+                              alignItems: 'center',
+                              marginBottom: '4px',
+                            }}
+                          >
+                            <span className="pill">{parsed.badge}</span>
+                            <span className="status active">{group.items.length} Sub Bab</span>
+                            {group.classNames.map((cname) => (
+                              <span key={cname} className="status">
+                                {cname}
+                              </span>
+                            ))}
+                          </div>
+                          <h3>{parsed.heading}</h3>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="primary"
+                        onClick={() => openUploadModal(group.name)}
+                      >
+                        + Tambah Sub Bab
+                      </button>
+                    </div>
+
+                    {!isCollapsed && (
+                      <div className="list" style={{ marginTop: '12px' }}>
+                        {group.items.map((m, subIdx) =>
+                          renderTeacherSubChapterCard(m, subIdx)
+                        )}
+                      </div>
+                    )}
+                  </section>
+                )
+              })}
+            </div>
+          )}
         </div>
       )}
 
+      {/* ==================== MODAL UNGGAH MATERI / SUB BAB (GURU) ==================== */}
       {open && (
-        <Modal title="Unggah materi PDF" onClose={() => closeOverlay('upload')}>
+        <Modal title="Unggah Materi / Sub Bab PDF" onClose={() => closeOverlay('upload')}>
           <form onSubmit={save}>
-            <Field label="Judul">
-              <input name="title" required />
-            </Field>
-            <Field label="Bab atau topik">
-              <input name="chapter" required />
-            </Field>
-            <Field label="Kelas penerima">
-              <select name="classes" multiple required size={6}>
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
+            <Field label="Pilih Bab">
+              <select
+                value={uploadChapterSelect}
+                onChange={(e) => handleUploadChapterChange(e.target.value)}
+              >
+                {existingChapterNames.map((chName) => {
+                  const cnt = chapterGroups.find((g) => g.name === chName)?.items.length || 0
+                  return (
+                    <option key={chName} value={chName}>
+                      {chName} ({cnt} sub bab)
+                    </option>
+                  )
+                })}
+                <option value={NEW_CHAPTER_VALUE}>+ Buat Bab Baru...</option>
               </select>
-              <small>Tahan Ctrl untuk memilih beberapa kelas.</small>
             </Field>
-            <Field label="Deskripsi">
-              <textarea name="description" />
+
+            {uploadChapterSelect === NEW_CHAPTER_VALUE ? (
+              <Field label="Nama Bab Baru">
+                <input
+                  value={uploadNewChapter}
+                  onChange={(e) => setUploadNewChapter(e.target.value)}
+                  placeholder="Contoh: BAB 2 Teknologi Informasi dan Komunikasi"
+                  autoFocus
+                  required
+                />
+                <small>
+                  Gunakan awalan konsisten seperti <b>BAB 1 ...</b>, <b>BAB 2 ...</b> agar urutan Bab otomatis rapi.
+                </small>
+              </Field>
+            ) : (
+              selectedUploadGroup && (
+                <div className="sub-panel" style={{ marginBottom: '12px' }}>
+                  <small style={{ display: 'block', fontWeight: 600, color: 'var(--text)' }}>
+                    Sub bab yang sudah ada di Bab ini ({selectedUploadGroup.items.length}):
+                  </small>
+                  <small style={{ display: 'block', marginTop: '4px' }}>
+                    {selectedUploadGroup.items.map((item) => item.title).join(' · ')}
+                  </small>
+                </div>
+              )
+            )}
+
+            <Field label="Berkas PDF Sub Bab (maksimal 10 MB)">
+              <input
+                type="file"
+                accept="application/pdf,.pdf"
+                onChange={(e) => handleUploadFileChange(e.target.files?.[0] || null)}
+                required
+              />
             </Field>
-            <Field label="Berkas PDF, maksimal 10 MB">
-              <input name="file" type="file" accept="application/pdf,.pdf" required />
+
+            <Field label="Judul Sub Bab / Materi">
+              <input
+                value={uploadTitle}
+                onChange={(e) => setUploadTitle(e.target.value)}
+                placeholder="Contoh: 03_C_Representasi_Data atau C. Representasi Data"
+                required
+              />
+              <small>
+                Otomatis terisi dari nama file PDF saat dipilih dan dapat Anda ubah sesuai urutan sub bab.
+              </small>
             </Field>
+
+            <div className="field">
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '8px',
+                }}
+              >
+                <span>Kelas penerima ({uploadClassIds.length} dipilih)</span>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <button
+                    type="button"
+                    className="mini-chip-btn"
+                    onClick={() => setUploadClassIds(classes.map((c) => c.id))}
+                  >
+                    Pilih Semua
+                  </button>
+                  {uploadClassIds.length > 0 && (
+                    <button
+                      type="button"
+                      className="mini-chip-btn"
+                      onClick={() => setUploadClassIds([])}
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="class-check-grid">
+                {classes.map((c) => {
+                  const checked = uploadClassIds.includes(c.id)
+                  return (
+                    <label
+                      key={c.id}
+                      className={`class-check-item ${checked ? 'checked' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleUploadClass(c.id)}
+                      />
+                      <span>{c.name}</span>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+
+            <Field label="Deskripsi Singkat Sub Bab (opsional)">
+              <textarea
+                rows={2}
+                value={uploadDescription}
+                onChange={(e) => setUploadDescription(e.target.value)}
+                placeholder="Ringkasan poin pembahasan pada sub bab ini..."
+              />
+            </Field>
+
             <button className="primary full" disabled={busy}>
-              {busy ? 'Mengunggah...' : 'Unggah materi'}
+              {busy ? 'Mengunggah PDF...' : 'Unggah Sub Bab'}
             </button>
           </form>
         </Modal>
       )}
 
+      {/* ==================== MODAL EDIT BAB & SUB BAB (GURU) ==================== */}
+      {editTarget && profile.role === 'teacher' && (
+        <Modal title="Edit Bab & Sub Bab Materi" onClose={() => closeOverlay('edit')}>
+          <form onSubmit={handleSaveEdit}>
+            <Field label="Bab Materi">
+              <select
+                value={editChapterSelect}
+                onChange={(e) => setEditChapterSelect(e.target.value)}
+              >
+                {existingChapterNames.map((chName) => (
+                  <option key={chName} value={chName}>
+                    {chName}
+                  </option>
+                ))}
+                <option value={NEW_CHAPTER_VALUE}>+ Tulis / Buat Nama Bab Baru...</option>
+              </select>
+            </Field>
+
+            {editChapterSelect === NEW_CHAPTER_VALUE && (
+              <Field label="Nama Bab">
+                <input
+                  value={editNewChapter}
+                  onChange={(e) => setEditNewChapter(e.target.value)}
+                  placeholder="Contoh: BAB 1 Berpikir Komputasional"
+                  required
+                />
+              </Field>
+            )}
+
+            <Field label="Judul Sub Bab / Materi">
+              <input
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                required
+              />
+            </Field>
+
+            <div className="field">
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '8px',
+                }}
+              >
+                <span>Kelas penerima ({editClassIds.length} dipilih)</span>
+                <button
+                  type="button"
+                  className="mini-chip-btn"
+                  onClick={() => setEditClassIds(classes.map((c) => c.id))}
+                >
+                  Pilih Semua
+                </button>
+              </div>
+              <div className="class-check-grid">
+                {classes.map((c) => {
+                  const checked = editClassIds.includes(c.id)
+                  return (
+                    <label
+                      key={c.id}
+                      className={`class-check-item ${checked ? 'checked' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleEditClass(c.id)}
+                      />
+                      <span>{c.name}</span>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+
+            <Field label="Deskripsi Singkat Sub Bab">
+              <textarea
+                rows={2}
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+              />
+            </Field>
+
+            <button className="primary full" disabled={editBusy}>
+              {editBusy ? 'Menyimpan...' : 'Simpan Perubahan'}
+            </button>
+          </form>
+        </Modal>
+      )}
+
+      {/* ==================== MODAL REKAP MEMBACA (GURU) ==================== */}
       {summaryModal && profile.role === 'teacher' && (
         <Modal
           title={`Rekap Membaca: ${summaryModal.title}`}
@@ -698,8 +1574,8 @@ export default function MaterialsPage({
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Hapus Materi PDF"
-        message={`Hapus permanen materi "${deleteTarget?.title || ''}"?`}
+        title="Hapus Materi Sub Bab"
+        message={`Hapus permanen sub bab "${deleteTarget?.title || ''}"?`}
         confirmText="Hapus Materi"
         danger
         onConfirm={async () => {
@@ -708,7 +1584,7 @@ export default function MaterialsPage({
           if (!target) return
           try {
             await deleteMaterial(target)
-            toastSuccess('Materi PDF berhasil dihapus.')
+            toastSuccess('Materi sub bab berhasil dihapus.')
             reload()
           } catch (err) {
             toastError(err instanceof Error ? err.message : 'Gagal menghapus materi.')
