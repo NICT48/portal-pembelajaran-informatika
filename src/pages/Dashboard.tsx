@@ -21,6 +21,18 @@ type SubmissionWithDue = Submission & {
   }
 }
 
+function getErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) return err.message
+  if (typeof err === 'object' && err !== null && 'message' in err) {
+    const e = err as { message?: string; details?: string; hint?: string; code?: string }
+    const parts = [e.message, e.details, e.hint].filter(Boolean)
+    if (parts.length > 0) {
+      return e.code ? `[${e.code}] ${parts.join(' — ')}` : parts.join(' — ')
+    }
+  }
+  return fallback
+}
+
 export default function Dashboard({
   profile,
   classes,
@@ -90,9 +102,10 @@ export default function Dashboard({
       await loadAnnouncements()
     } catch (err) {
       alert(
-        err instanceof Error
-          ? err.message
-          : 'Gagal menerbitkan pengumuman. Pastikan skrip SQL Tahap 5 sudah dijalankan.'
+        getErrorMessage(
+          err,
+          'Gagal menerbitkan pengumuman. Pastikan skrip SQL Tahap 5 sudah dijalankan.'
+        )
       )
     } finally {
       setSavingAnn(false)
@@ -104,7 +117,7 @@ export default function Dashboard({
       await togglePinAnnouncement(ann.id, !ann.pinned)
       await loadAnnouncements()
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal mengubah status sematan.')
+      alert(getErrorMessage(err, 'Gagal mengubah status sematan.'))
     }
   }
 
@@ -114,7 +127,7 @@ export default function Dashboard({
       await deleteAnnouncement(ann.id)
       await loadAnnouncements()
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal menghapus pengumuman.')
+      alert(getErrorMessage(err, 'Gagal menghapus pengumuman.'))
     }
   }
 
@@ -200,13 +213,14 @@ export default function Dashboard({
 
       {/* Papan Pengumuman Kelas (Fitur 4) */}
       {(teacher || announcements.length > 0) && (
-        <div
+        <section
           style={{
-            padding: '16px',
-            borderRadius: '12px',
-            background: '#ffffff',
-            border: '1px solid #e2e8f0',
-            marginBottom: '16px',
+            marginTop: '22px',
+            marginBottom: '22px',
+            padding: '22px 24px',
+            borderRadius: '14px',
+            background: 'var(--card, #ffffff)',
+            border: '1px solid var(--border, #e2e8f0)',
           }}
         >
           <div
@@ -215,13 +229,15 @@ export default function Dashboard({
               justifyContent: 'space-between',
               alignItems: 'center',
               flexWrap: 'wrap',
-              gap: '8px',
-              marginBottom: announcements.length > 0 ? '12px' : 0,
+              gap: '12px',
+              marginBottom: announcements.length > 0 || teacher ? '18px' : 0,
             }}
           >
             <div>
-              <h2 style={{ margin: 0, fontSize: '1.05rem' }}>📢 Papan Pengumuman Kelas</h2>
-              <small style={{ color: '#64748b' }}>
+              <h2 style={{ margin: '0 0 4px', fontSize: '1.08rem' }}>
+                📢 Papan Pengumuman Kelas
+              </h2>
+              <small style={{ color: 'var(--text-muted, #64748b)', display: 'block' }}>
                 {teacher
                   ? 'Sematkan jadwal ujian, tautan pertemuan, atau info penting untuk santri.'
                   : 'Informasi dan pengumuman terbaru dari Guru.'}
@@ -235,38 +251,51 @@ export default function Dashboard({
           </div>
 
           {loadingAnn ? (
-            <small style={{ color: '#64748b' }}>Memuat pengumuman...</small>
+            <small style={{ color: 'var(--text-muted, #64748b)' }}>Memuat pengumuman...</small>
           ) : announcements.length === 0 ? (
             teacher && (
-              <p style={{ margin: '10px 0 0', fontSize: '0.88rem', color: '#64748b' }}>
+              <p
+                style={{
+                  margin: 0,
+                  padding: '14px 16px',
+                  borderRadius: '10px',
+                  border: '1px dashed var(--border, #cbd5e1)',
+                  fontSize: '0.9rem',
+                  color: 'var(--text-muted, #64748b)',
+                }}
+              >
                 Belum ada pengumuman aktif. Klik <b>+ Buat Pengumuman</b> untuk menyampaikan info ke santri.
               </p>
             )
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               {announcements.map((ann) => (
                 <div
                   key={ann.id}
                   style={{
-                    padding: '12px 14px',
-                    borderRadius: '10px',
-                    background: ann.pinned ? '#f0fdfa' : '#f8fafc',
-                    border: ann.pinned ? '1px solid #99f6e4' : '1px solid #e2e8f0',
+                    padding: '16px 18px',
+                    borderRadius: '12px',
+                    background: ann.pinned
+                      ? 'rgba(16, 185, 129, 0.08)'
+                      : 'rgba(255, 255, 255, 0.03)',
+                    border: ann.pinned
+                      ? '1px solid rgba(16, 185, 129, 0.35)'
+                      : '1px solid var(--border, #e2e8f0)',
                     display: 'flex',
                     justifyContent: 'space-between',
-                    alignItems: 'flex-start',
-                    gap: '12px',
+                    alignItems: 'center',
+                    gap: '16px',
                     flexWrap: 'wrap',
                   }}
                 >
-                  <div style={{ flex: 1, minWidth: '220px' }}>
+                  <div style={{ flex: 1, minWidth: '240px' }}>
                     <div
                       style={{
                         display: 'flex',
                         flexWrap: 'wrap',
-                        gap: '6px',
+                        gap: '8px',
                         alignItems: 'center',
-                        marginBottom: '4px',
+                        marginBottom: '10px',
                       }}
                     >
                       {ann.pinned && (
@@ -274,7 +303,7 @@ export default function Dashboard({
                           style={{
                             fontSize: '0.75rem',
                             fontWeight: 700,
-                            padding: '2px 8px',
+                            padding: '3px 10px',
                             borderRadius: '999px',
                             background: '#0f766e',
                             color: '#ffffff',
@@ -286,16 +315,24 @@ export default function Dashboard({
                       <span className="pill">
                         {ann.classes?.name ? `Kelas ${ann.classes.name}` : 'Semua Kelas'}
                       </span>
-                      <small style={{ color: '#64748b' }}>{date(ann.created_at)}</small>
+                      <small style={{ color: 'var(--text-muted, #64748b)' }}>
+                        {date(ann.created_at)}
+                      </small>
                     </div>
-                    <strong style={{ display: 'block', fontSize: '0.96rem', marginBottom: '4px' }}>
+                    <strong
+                      style={{
+                        display: 'block',
+                        fontSize: '1.02rem',
+                        marginBottom: '6px',
+                      }}
+                    >
                       {ann.title}
                     </strong>
                     <p
                       style={{
                         margin: 0,
-                        fontSize: '0.9rem',
-                        color: '#334155',
+                        fontSize: '0.92rem',
+                        lineHeight: 1.6,
                         whiteSpace: 'pre-line',
                       }}
                     >
@@ -304,7 +341,7 @@ export default function Dashboard({
                   </div>
 
                   {teacher && (
-                    <div className="actions">
+                    <div className="actions" style={{ marginTop: 0, paddingTop: 0, gap: '8px' }}>
                       <button type="button" onClick={() => handleTogglePin(ann)}>
                         {ann.pinned ? 'Lepas' : '📌 Sematkan'}
                       </button>
@@ -321,7 +358,7 @@ export default function Dashboard({
               ))}
             </div>
           )}
-        </div>
+        </section>
       )}
 
       <div className="stat-grid">
@@ -339,27 +376,27 @@ export default function Dashboard({
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-            gap: '16px',
-            marginTop: '16px',
+            gap: '18px',
+            marginTop: '22px',
           }}
         >
           <div
             style={{
-              padding: '16px',
-              borderRadius: '12px',
-              background: '#ffffff',
-              border: '1px solid #e2e8f0',
+              padding: '20px 22px',
+              borderRadius: '14px',
+              background: 'var(--card, #ffffff)',
+              border: '1px solid var(--border, #e2e8f0)',
             }}
           >
-            <h2 style={{ margin: '0 0 10px', fontSize: '1.02rem' }}>📊 Rapor Belajar Saya</h2>
+            <h2 style={{ margin: '0 0 12px', fontSize: '1.05rem' }}>📊 Rapor Belajar Saya</h2>
 
-            <div style={{ marginBottom: '12px' }}>
+            <div style={{ marginBottom: '14px' }}>
               <div
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
                   fontSize: '0.88rem',
-                  marginBottom: '4px',
+                  marginBottom: '6px',
                 }}
               >
                 <span>Progres Membaca Materi</span>
@@ -393,15 +430,15 @@ export default function Dashboard({
                 gridTemplateColumns: 'repeat(3, 1fr)',
                 gap: '8px',
                 textAlign: 'center',
-                paddingTop: '8px',
-                borderTop: '1px solid #f1f5f9',
+                paddingTop: '10px',
+                borderTop: '1px solid var(--border, #f1f5f9)',
               }}
             >
               <div>
                 <b style={{ display: 'block', fontSize: '1.1rem', color: '#0f766e' }}>
                   {studentReport.avgScore}
                 </b>
-                <small style={{ color: '#64748b' }}>
+                <small style={{ color: 'var(--text-muted, #64748b)' }}>
                   Rata-rata ({studentReport.gradedCount} nilai)
                 </small>
               </div>
@@ -409,17 +446,17 @@ export default function Dashboard({
                 <b style={{ display: 'block', fontSize: '1.1rem', color: '#166534' }}>
                   {studentReport.onTimeCount}
                 </b>
-                <small style={{ color: '#64748b' }}>Tepat waktu</small>
+                <small style={{ color: 'var(--text-muted, #64748b)' }}>Tepat waktu</small>
               </div>
               <div>
                 <b style={{ display: 'block', fontSize: '1.1rem', color: '#b45309' }}>
                   {studentReport.lateCount}
                 </b>
-                <small style={{ color: '#64748b' }}>Terlambat</small>
+                <small style={{ color: 'var(--text-muted, #64748b)' }}>Terlambat</small>
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '8px', marginTop: '14px', flexWrap: 'wrap' }}>
               <button type="button" onClick={() => setPage('Materi')}>
                 Lanjut Baca Materi →
               </button>
@@ -432,16 +469,16 @@ export default function Dashboard({
           {leaderboard.length > 0 && (
             <div
               style={{
-                padding: '16px',
-                borderRadius: '12px',
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
+                padding: '20px 22px',
+                borderRadius: '14px',
+                background: 'var(--card, #ffffff)',
+                border: '1px solid var(--border, #e2e8f0)',
               }}
             >
-              <h2 style={{ margin: '0 0 10px', fontSize: '1.02rem' }}>
+              <h2 style={{ margin: '0 0 12px', fontSize: '1.05rem' }}>
                 🏆 5 Santri Teraktif di Kelas
               </h2>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 {leaderboard.map((row, idx) => {
                   const isMe = row.student_id === profile.id
                   return (
@@ -451,10 +488,14 @@ export default function Dashboard({
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        padding: '8px 10px',
-                        borderRadius: '8px',
-                        background: isMe ? '#f0fdfa' : '#f8fafc',
-                        border: isMe ? '1px solid #99f6e4' : '1px solid #e2e8f0',
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        background: isMe
+                          ? 'rgba(16, 185, 129, 0.08)'
+                          : 'rgba(255, 255, 255, 0.03)',
+                        border: isMe
+                          ? '1px solid rgba(16, 185, 129, 0.35)'
+                          : '1px solid var(--border, #e2e8f0)',
                         fontSize: '0.88rem',
                       }}
                     >
@@ -462,7 +503,13 @@ export default function Dashboard({
                         <b>
                           #{idx + 1} {row.full_name} {isMe ? '(Saya)' : ''}
                         </b>
-                        <small style={{ display: 'block', color: '#64748b' }}>
+                        <small
+                          style={{
+                            display: 'block',
+                            color: 'var(--text-muted, #64748b)',
+                            marginTop: '2px',
+                          }}
+                        >
                           {row.completed_materials} materi selesai · {row.submitted_assignments}{' '}
                           tugas
                         </small>
@@ -480,7 +527,7 @@ export default function Dashboard({
       )}
 
       {teacher && (
-        <div className="quick">
+        <div className="quick" style={{ marginTop: '22px' }}>
           <h2>Aksi cepat</h2>
           <div>
             {[
