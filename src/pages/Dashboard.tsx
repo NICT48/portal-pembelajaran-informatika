@@ -214,13 +214,13 @@ export default function Dashboard({
       {/* Papan Pengumuman Kelas (Fitur 4) */}
       {(teacher || announcements.length > 0) && (
         <section
+          className="stat"
           style={{
+            display: 'block',
+            textAlign: 'left',
             marginTop: '22px',
             marginBottom: '22px',
             padding: '22px 24px',
-            borderRadius: '14px',
-            background: 'var(--card, #ffffff)',
-            border: '1px solid var(--border, #e2e8f0)',
           }}
         >
           <div
@@ -234,10 +234,10 @@ export default function Dashboard({
             }}
           >
             <div>
-              <h2 style={{ margin: '0 0 4px', fontSize: '1.08rem' }}>
+              <h2 style={{ margin: '0 0 4px', fontSize: '1.08rem', color: 'inherit' }}>
                 📢 Papan Pengumuman Kelas
               </h2>
-              <small style={{ color: 'var(--text-muted, #64748b)', display: 'block' }}>
+              <small style={{ opacity: 0.75, display: 'block', color: 'inherit' }}>
                 {teacher
                   ? 'Sematkan jadwal ujian, tautan pertemuan, atau info penting untuk santri.'
                   : 'Informasi dan pengumuman terbaru dari Guru.'}
@@ -251,7 +251,7 @@ export default function Dashboard({
           </div>
 
           {loadingAnn ? (
-            <small style={{ color: 'var(--text-muted, #64748b)' }}>Memuat pengumuman...</small>
+            <small style={{ opacity: 0.75, color: 'inherit' }}>Memuat pengumuman...</small>
           ) : announcements.length === 0 ? (
             teacher && (
               <p
@@ -259,9 +259,10 @@ export default function Dashboard({
                   margin: 0,
                   padding: '14px 16px',
                   borderRadius: '10px',
-                  border: '1px dashed var(--border, #cbd5e1)',
+                  border: '1px dashed rgba(128, 128, 128, 0.35)',
                   fontSize: '0.9rem',
-                  color: 'var(--text-muted, #64748b)',
+                  opacity: 0.8,
+                  color: 'inherit',
                 }}
               >
                 Belum ada pengumuman aktif. Klik <b>+ Buat Pengumuman</b> untuk menyampaikan info ke santri.
@@ -276,11 +277,11 @@ export default function Dashboard({
                     padding: '16px 18px',
                     borderRadius: '12px',
                     background: ann.pinned
-                      ? 'rgba(16, 185, 129, 0.08)'
-                      : 'rgba(255, 255, 255, 0.03)',
+                      ? 'rgba(16, 185, 129, 0.12)'
+                      : 'rgba(128, 128, 128, 0.06)',
                     border: ann.pinned
-                      ? '1px solid rgba(16, 185, 129, 0.35)'
-                      : '1px solid var(--border, #e2e8f0)',
+                      ? '1px solid rgba(16, 185, 129, 0.42)'
+                      : '1px solid rgba(128, 128, 128, 0.22)',
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
@@ -315,7 +316,7 @@ export default function Dashboard({
                       <span className="pill">
                         {ann.classes?.name ? `Kelas ${ann.classes.name}` : 'Semua Kelas'}
                       </span>
-                      <small style={{ color: 'var(--text-muted, #64748b)' }}>
+                      <small style={{ opacity: 0.75, color: 'inherit' }}>
                         {date(ann.created_at)}
                       </small>
                     </div>
@@ -324,6 +325,7 @@ export default function Dashboard({
                         display: 'block',
                         fontSize: '1.02rem',
                         marginBottom: '6px',
+                        color: 'inherit',
                       }}
                     >
                       {ann.title}
@@ -334,6 +336,7 @@ export default function Dashboard({
                         fontSize: '0.92rem',
                         lineHeight: 1.6,
                         whiteSpace: 'pre-line',
+                        color: 'inherit',
                       }}
                     >
                       {ann.content}
@@ -381,14 +384,16 @@ export default function Dashboard({
           }}
         >
           <div
+            className="stat"
             style={{
+              display: 'block',
+              textAlign: 'left',
               padding: '20px 22px',
-              borderRadius: '14px',
-              background: 'var(--card, #ffffff)',
-              border: '1px solid var(--border, #e2e8f0)',
             }}
           >
-            <h2 style={{ margin: '0 0 12px', fontSize: '1.05rem' }}>📊 Rapor Belajar Saya</h2>
+            <h2 style={{ margin: '0 0 12px', fontSize: '1.05rem', color: 'inherit' }}>
+              📊 Rapor Belajar Saya
+            </h2>
 
             <div style={{ marginBottom: '14px' }}>
               <div
@@ -400,7 +405,7 @@ export default function Dashboard({
                 }}
               >
                 <span>Progres Membaca Materi</span>
-                <b>
+                <b style={{ fontSize: '0.88rem' }}>
                   {studentReport.completedMaterials}/{studentReport.totalMaterials} (
                   {studentReport.readingPercent}%)
                 </b>
@@ -410,7 +415,7 @@ export default function Dashboard({
                   width: '100%',
                   height: '10px',
                   borderRadius: '999px',
-                  background: '#e2e8f0',
+                  background: 'rgba(128, 128, 128, 0.22)',
                   overflow: 'hidden',
                 }}
               >
@@ -418,7 +423,7 @@ export default function Dashboard({
                   style={{
                     width: `${studentReport.readingPercent}%`,
                     height: '100%',
-                    background: '#0f766e',
+                    background: '#10b981',
                   }}
                 />
               </div>
@@ -430,29 +435,29 @@ export default function Dashboard({
                 gridTemplateColumns: 'repeat(3, 1fr)',
                 gap: '8px',
                 textAlign: 'center',
-                paddingTop: '10px',
-                borderTop: '1px solid var(--border, #f1f5f9)',
+                paddingTop: '12px',
+                borderTop: '1px solid rgba(128, 128, 128, 0.2)',
               }}
             >
               <div>
-                <b style={{ display: 'block', fontSize: '1.1rem', color: '#0f766e' }}>
+                <b style={{ display: 'block', fontSize: '1.1rem', color: '#10b981' }}>
                   {studentReport.avgScore}
                 </b>
-                <small style={{ color: 'var(--text-muted, #64748b)' }}>
+                <small style={{ opacity: 0.75, color: 'inherit' }}>
                   Rata-rata ({studentReport.gradedCount} nilai)
                 </small>
               </div>
               <div>
-                <b style={{ display: 'block', fontSize: '1.1rem', color: '#166534' }}>
+                <b style={{ display: 'block', fontSize: '1.1rem', color: '#22c55e' }}>
                   {studentReport.onTimeCount}
                 </b>
-                <small style={{ color: 'var(--text-muted, #64748b)' }}>Tepat waktu</small>
+                <small style={{ opacity: 0.75, color: 'inherit' }}>Tepat waktu</small>
               </div>
               <div>
-                <b style={{ display: 'block', fontSize: '1.1rem', color: '#b45309' }}>
+                <b style={{ display: 'block', fontSize: '1.1rem', color: '#f59e0b' }}>
                   {studentReport.lateCount}
                 </b>
-                <small style={{ color: 'var(--text-muted, #64748b)' }}>Terlambat</small>
+                <small style={{ opacity: 0.75, color: 'inherit' }}>Terlambat</small>
               </div>
             </div>
 
@@ -468,14 +473,14 @@ export default function Dashboard({
 
           {leaderboard.length > 0 && (
             <div
+              className="stat"
               style={{
+                display: 'block',
+                textAlign: 'left',
                 padding: '20px 22px',
-                borderRadius: '14px',
-                background: 'var(--card, #ffffff)',
-                border: '1px solid var(--border, #e2e8f0)',
               }}
             >
-              <h2 style={{ margin: '0 0 12px', fontSize: '1.05rem' }}>
+              <h2 style={{ margin: '0 0 12px', fontSize: '1.05rem', color: 'inherit' }}>
                 🏆 5 Santri Teraktif di Kelas
               </h2>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -491,23 +496,24 @@ export default function Dashboard({
                         padding: '10px 12px',
                         borderRadius: '10px',
                         background: isMe
-                          ? 'rgba(16, 185, 129, 0.08)'
-                          : 'rgba(255, 255, 255, 0.03)',
+                          ? 'rgba(16, 185, 129, 0.12)'
+                          : 'rgba(128, 128, 128, 0.06)',
                         border: isMe
-                          ? '1px solid rgba(16, 185, 129, 0.35)'
-                          : '1px solid var(--border, #e2e8f0)',
+                          ? '1px solid rgba(16, 185, 129, 0.42)'
+                          : '1px solid rgba(128, 128, 128, 0.22)',
                         fontSize: '0.88rem',
                       }}
                     >
                       <div>
-                        <b>
+                        <b style={{ fontSize: '0.9rem' }}>
                           #{idx + 1} {row.full_name} {isMe ? '(Saya)' : ''}
                         </b>
                         <small
                           style={{
                             display: 'block',
-                            color: 'var(--text-muted, #64748b)',
+                            opacity: 0.75,
                             marginTop: '2px',
+                            color: 'inherit',
                           }}
                         >
                           {row.completed_materials} materi selesai · {row.submitted_assignments}{' '}
