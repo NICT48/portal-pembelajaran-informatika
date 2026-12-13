@@ -3,18 +3,29 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom'],
+          'supabase-vendor': ['@supabase/supabase-js'],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
-      includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png'],
+      includeAssets: ['favicon.png', 'logo-icon.png', 'icon.svg', 'icon-192.png', 'icon-512.png'],
       manifest: {
         name: 'Portal Pembelajaran Informatika',
         short_name: 'Informatika',
+        lang: 'id',
         description: 'Portal pembelajaran, materi PDF, dan pengumpulan tugas Informatika.',
-        theme_color: '#0f766e',
-        background_color: '#f8fafc',
+        theme_color: '#059669',
+        background_color: '#EEF6F4',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
@@ -42,6 +53,7 @@ export default defineConfig({
       workbox: {
         // Simpan permanen seluruh JS, CSS, HTML, font, ikon, dan worker PDF (.mjs)
         globPatterns: ['**/*.{js,css,html,ico,png,svg,mjs,woff2}'],
+        globIgnores: ['**/logo-full*.png'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         clientsClaim: true,

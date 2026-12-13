@@ -1,8 +1,11 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ClassRoom, Material, Profile } from '../lib/types'
 import { createMaterial, deleteMaterial, signedUrl, updateMaterial } from '../lib/api'
-import { Empty, Field, Modal, PageHead, fmt } from '../components/UI'
-import { ConfirmDialog, useToast } from '../components/Toast'
+import { downloadCsvFile, fmt, formatDateTime } from '../lib/format'
+import { Empty, Field, Modal, PageHead } from '../components/UI'
+import { ConfirmDialog } from '../components/Toast'
+import { useToast } from '../components/toastContext'
+import ClassSelector from '../components/ClassSelector'
 import ReadingStatusBadge from '../components/ReadingStatusBadge'
 import {
   getMaterialStudentReadingDetails,
@@ -14,51 +17,6 @@ import {
 } from '../lib/readingProgress'
 
 const MaterialPdfReader = lazy(() => import('../components/MaterialPdfReader'))
-
-function formatDateTime(iso: string | null) {
-  if (!iso) return '-'
-  try {
-    return new Date(iso).toLocaleString('id-ID', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  } catch {
-    return '-'
-  }
-}
-
-function escapeCsvCell(value: string | number | null | undefined) {
-  const str = value == null ? '' : String(value)
-  if (str.includes('"') || str.includes(',') || str.includes('\r') || str.includes('\n')) {
-    return `"${str.replace(/"/g, '""')}"`
-  }
-  return str
-}
-
-function downloadCsvFile(
-  filename: string,
-  headers: string[],
-  rows: Array<Array<string | number | null | undefined>>
-) {
-  const lines = [
-    headers.map(escapeCsvCell).join(','),
-    ...rows.map((row) => row.map(escapeCsvCell).join(',')),
-  ]
-  const bom = String.fromCharCode(0xfeff)
-  const csvContent = bom + lines.join('\r\n')
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-}
 
 function parseChapterLabel(rawName: string, index: number) {
   const trimmed = rawName.trim()
@@ -290,6 +248,14 @@ export default function MaterialsPage({
     })
   }, [materials, classes])
 
+  const readingProgressMap = useMemo(() => {
+    const map = new Map<string, ReadingProgress>()
+    for (const rp of readingProgress) {
+      map.set(rp.material_id, rp)
+    }
+    return map
+  }, [readingProgress])
+
   // Pastikan selectedChapter valid jika data materi berubah
   const activeChapterGroup = useMemo(() => {
     if (!selectedChapter) return null
@@ -388,8 +354,8 @@ export default function MaterialsPage({
 
       const sourceList = activeChapterGroup ? activeChapterGroup.items : materials
       const prioritized = [...sourceList].sort((a, b) => {
-        const progA = readingProgress.find((p) => p.material_id === a.id)?.status
-        const progB = readingProgress.find((p) => p.material_id === b.id)?.status
+        const progA = readingProgressMap.get(a.id)?.status
+        const progB = readingProgressMap.get(b.id)?.status
         const scoreA = progA === 'completed' ? 1 : 0
         const scoreB = progB === 'completed' ? 1 : 0
         return scoreA - scoreB
@@ -411,7 +377,7 @@ export default function MaterialsPage({
     return () => {
       cancelled = true
     }
-  }, [profile.role, materials, activeChapterGroup, readingProgress, getOrFetchSignedUrl])
+  }, [profile.role, materials, activeChapterGroup, readingProgressMap, getOrFetchSignedUrl])
 
   const loadSummaries = useCallback(async () => {
     if (profile.role !== 'teacher') return
@@ -486,12 +452,6 @@ export default function MaterialsPage({
     }
   }
 
-  function toggleUploadClass(classId: string) {
-    setUploadClassIds((prev) =>
-      prev.includes(classId) ? prev.filter((id) => id !== classId) : [...prev, classId]
-    )
-  }
-
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy) return
@@ -555,12 +515,6 @@ export default function MaterialsPage({
     setEditClassIds((m.material_targets || []).map((t) => t.class_id))
     setEditTarget(m)
     pushOverlayHistory('edit')
-  }
-
-  function toggleEditClass(classId: string) {
-    setEditClassIds((prev) =>
-      prev.includes(classId) ? prev.filter((id) => id !== classId) : [...prev, classId]
-    )
   }
 
   async function handleSaveEdit(e: React.FormEvent<HTMLFormElement>) {
@@ -734,7 +688,7 @@ export default function MaterialsPage({
   // Helper render kartu sub-bab untuk Santri
   function renderStudentSubChapterCard(m: Material, subIndex: number, showChapterPill = false) {
     const isOpening = openingId === m.id
-    const myProg = readingProgress.find((item) => item.material_id === m.id)
+    const myProg = readingProgressMap.get(m.id)
     const pct =
       myProg?.status === 'completed'
         ? 100
@@ -952,13 +906,13 @@ export default function MaterialsPage({
               const parsed = parseChapterLabel(activeChapterGroup.name, Math.max(0, chapterIdx))
               const totalSub = activeChapterGroup.items.length
               const completedSub = activeChapterGroup.items.filter(
-                (m) => readingProgress.find((rp) => rp.material_id === m.id)?.status === 'completed'
+                (m) => readingProgressMap.get(m.id)?.status === 'completed'
               ).length
               const avgPct =
                 totalSub > 0
                   ? Math.round(
                       activeChapterGroup.items.reduce((sum, m) => {
-                        const rp = readingProgress.find((p) => p.material_id === m.id)
+                        const rp = readingProgressMap.get(m.id)
                         const val =
                           rp?.status === 'completed'
                             ? 100
@@ -1055,11 +1009,10 @@ export default function MaterialsPage({
                   const parsed = parseChapterLabel(group.name, idx)
                   const totalSub = group.items.length
                   const completedSub = group.items.filter(
-                    (m) =>
-                      readingProgress.find((rp) => rp.material_id === m.id)?.status === 'completed'
+                    (m) => readingProgressMap.get(m.id)?.status === 'completed'
                   ).length
                   const startedSub = group.items.filter((m) => {
-                    const st = readingProgress.find((rp) => rp.material_id === m.id)?.status
+                    const st = readingProgressMap.get(m.id)?.status
                     return st === 'reading' || st === 'completed'
                   }).length
 
@@ -1067,7 +1020,7 @@ export default function MaterialsPage({
                     totalSub > 0
                       ? Math.round(
                           group.items.reduce((sum, m) => {
-                            const rp = readingProgress.find((p) => p.material_id === m.id)
+                            const rp = readingProgressMap.get(m.id)
                             const val =
                               rp?.status === 'completed'
                                 ? 100
@@ -1237,55 +1190,12 @@ export default function MaterialsPage({
         <Modal title="Unggah Materi / Sub Bab PDF" onClose={() => closeOverlay('upload')}>
           <form onSubmit={save}>
             {/* URUTAN 1: PILIH KELAS PENERIMA TERLEBIH DAHULU */}
-            <div className="field">
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: '8px',
-                }}
-              >
-                <span>Kelas penerima ({uploadClassIds.length} dipilih)</span>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <button
-                    type="button"
-                    className="mini-chip-btn"
-                    onClick={() => setUploadClassIds(classes.map((c) => c.id))}
-                  >
-                    Pilih Semua
-                  </button>
-                  {uploadClassIds.length > 0 && (
-                    <button
-                      type="button"
-                      className="mini-chip-btn"
-                      onClick={() => setUploadClassIds([])}
-                    >
-                      Reset
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="class-check-grid">
-                {classes.map((c) => {
-                  const checked = uploadClassIds.includes(c.id)
-                  return (
-                    <label
-                      key={c.id}
-                      className={`class-check-item ${checked ? 'checked' : ''}`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleUploadClass(c.id)}
-                      />
-                      <span>{c.name}</span>
-                    </label>
-                  )
-                })}
-              </div>
-            </div>
+            <ClassSelector
+              label="Kelas penerima"
+              classes={classes}
+              selectedIds={uploadClassIds}
+              onChange={setUploadClassIds}
+            />
 
             {/* URUTAN 2: PILIH BAB (OTOMATIS MENYESUAIKAN KELAS YANG DIPILIH) */}
             <Field label="Pilih Bab">
@@ -1418,43 +1328,12 @@ export default function MaterialsPage({
               />
             </Field>
 
-            <div className="field">
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: '8px',
-                }}
-              >
-                <span>Kelas penerima ({editClassIds.length} dipilih)</span>
-                <button
-                  type="button"
-                  className="mini-chip-btn"
-                  onClick={() => setEditClassIds(classes.map((c) => c.id))}
-                >
-                  Pilih Semua
-                </button>
-              </div>
-              <div className="class-check-grid">
-                {classes.map((c) => {
-                  const checked = editClassIds.includes(c.id)
-                  return (
-                    <label
-                      key={c.id}
-                      className={`class-check-item ${checked ? 'checked' : ''}`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleEditClass(c.id)}
-                      />
-                      <span>{c.name}</span>
-                    </label>
-                  )
-                })}
-              </div>
-            </div>
+            <ClassSelector
+              label="Kelas penerima"
+              classes={classes}
+              selectedIds={editClassIds}
+              onChange={setEditClassIds}
+            />
 
             <Field label="Deskripsi Singkat Sub Bab">
               <textarea
@@ -1615,7 +1494,7 @@ export default function MaterialsPage({
             materialId={viewer.material.id}
             title={viewer.material.title}
             url={viewer.url}
-            initialProgress={readingProgress.find((item) => item.material_id === viewer.material.id)}
+            initialProgress={readingProgressMap.get(viewer.material.id)}
             onProgressChanged={onReadingProgressChanged}
             onClose={() => closeOverlay('viewer')}
           />

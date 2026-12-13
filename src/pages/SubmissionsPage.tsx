@@ -1,52 +1,12 @@
 import { useMemo, useState } from 'react'
 import type { Profile, Submission } from '../lib/types'
 import { gradeSubmission, signedUrl } from '../lib/api'
-import { date, Empty, Field, Modal, PageHead } from '../components/UI'
+import { date, downloadCsvFile, isSafeHttpUrl } from '../lib/format'
+import { Empty, Field, Modal, PageHead } from '../components/UI'
+import { useToast } from '../components/toastContext'
 
-type SubmissionExtended = Submission & {
-  submission_type?: 'file' | 'link' | 'code' | null
-  submission_url?: string | null
-  submission_text?: string | null
-  is_late?: boolean | null
-  note?: string | null
-  assignments?: {
-    title: string
-    maximum_score?: number
-    due_at?: string
-  }
-}
-
-function escapeCsvCell(value: string | number | null | undefined) {
-  const str = value == null ? '' : String(value)
-  if (/[",\r\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`
-  }
-  return str
-}
-
-function downloadCsvFile(
-  filename: string,
-  headers: string[],
-  rows: Array<Array<string | number | null | undefined>>
-) {
-  const lines = [
-    headers.map(escapeCsvCell).join(','),
-    ...rows.map((row) => row.map(escapeCsvCell).join(',')),
-  ]
-  const csvContent = '\uFEFF' + lines.join('\r\n')
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-}
-
-function checkIsLate(s: SubmissionExtended) {
-  if (s.is_late === true) return true
+function checkIsLate(s: Submission) {
+  if (s.is_late === true || s.status === 'late') return true
   const dueStr = s.assignments?.due_at
   if (dueStr && s.submitted_at) {
     return new Date(s.submitted_at).getTime() > new Date(dueStr).getTime()
@@ -63,30 +23,31 @@ export default function SubmissionsPage({
   submissions: Submission[]
   reload: () => void
 }) {
-  const [selected, setSelected] = useState<SubmissionExtended | null>(null)
-  const [codePreview, setCodePreview] = useState<SubmissionExtended | null>(null)
+  const { toastSuccess, toastError } = useToast()
+  const [selected, setSelected] = useState<Submission | null>(null)
+  const [gradingBusy, setGradingBusy] = useState(false)
+  const [openingId, setOpeningId] = useState<string | null>(null)
+  const [codePreview, setCodePreview] = useState<Submission | null>(null)
   const [copiedCode, setCopiedCode] = useState(false)
   const [search, setSearch] = useState('')
   const [assignmentFilter, setAssignmentFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [timelinessFilter, setTimelinessFilter] = useState('')
 
-  const items = submissions as SubmissionExtended[]
-
   const assignmentOptions = useMemo(() => {
     const map = new Map<string, string>()
-    for (const s of items) {
+    for (const s of submissions) {
       if (s.assignment_id && s.assignments?.title) {
         map.set(s.assignment_id, s.assignments.title)
       }
     }
     return Array.from(map.entries()).map(([id, title]) => ({ id, title }))
-  }, [items])
+  }, [submissions])
 
   const filteredSubmissions = useMemo(() => {
-    if (profile.role !== 'teacher') return items
+    if (profile.role !== 'teacher') return submissions
     const keyword = search.trim().toLowerCase()
-    return items.filter((s) => {
+    return submissions.filter((s) => {
       if (assignmentFilter && s.assignment_id !== assignmentFilter) return false
       if (statusFilter && s.status !== statusFilter) return false
       if (timelinessFilter) {
@@ -101,20 +62,32 @@ export default function SubmissionsPage({
       }
       return true
     })
-  }, [profile.role, items, search, assignmentFilter, statusFilter, timelinessFilter])
+  }, [profile.role, submissions, search, assignmentFilter, statusFilter, timelinessFilter])
 
   async function grade(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!selected) return
-    const f = new FormData(e.currentTarget)
-    await gradeSubmission(selected.id, Number(f.get('score')), String(f.get('feedback')))
-    setSelected(null)
-    reload()
+    if (!selected || gradingBusy) return
+    setGradingBusy(true)
+    try {
+      const f = new FormData(e.currentTarget)
+      await gradeSubmission(selected.id, Number(f.get('score')), String(f.get('feedback') || ''))
+      toastSuccess('Nilai dan umpan balik berhasil disimpan.')
+      setSelected(null)
+      reload()
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Gagal menyimpan nilai.')
+    } finally {
+      setGradingBusy(false)
+    }
   }
 
-  async function openSubmissionWork(s: SubmissionExtended) {
+  async function openSubmissionWork(s: Submission) {
     const subType = s.submission_type || 'file'
     if (subType === 'link' && s.submission_url) {
+      if (!isSafeHttpUrl(s.submission_url)) {
+        toastError('Tautan tidak valid atau menggunakan protokol yang tidak aman.')
+        return
+      }
       window.open(s.submission_url, '_blank', 'noopener,noreferrer')
       return
     }
@@ -123,8 +96,16 @@ export default function SubmissionsPage({
       setCodePreview(s)
       return
     }
-    if (!s.file_path) return
-    location.href = await signedUrl('submissions', s.file_path)
+    if (!s.file_path || openingId) return
+    setOpeningId(s.id)
+    try {
+      const url = await signedUrl('submissions', s.file_path)
+      window.open(url, '_blank', 'noopener,noreferrer')
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Gagal membuka berkas jawaban.')
+    } finally {
+      setOpeningId(null)
+    }
   }
 
   function exportGradesCsv() {
@@ -186,7 +167,7 @@ export default function SubmissionsPage({
         }
       />
 
-      {profile.role === 'teacher' && items.length > 0 && (
+      {profile.role === 'teacher' && submissions.length > 0 && (
         <div className="filters">
           <input
             placeholder="Cari nama santri atau judul tugas..."
@@ -206,7 +187,9 @@ export default function SubmissionsPage({
           </select>
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="">Semua status</option>
-            <option value="submitted">submitted (Belum dinilai)</option>
+            <option value="submitted">submitted (Baru masuk)</option>
+            <option value="updated">updated (Diperbarui)</option>
+            <option value="late">late (Terlambat)</option>
             <option value="graded">graded (Sudah dinilai)</option>
           </select>
           <select
@@ -233,13 +216,15 @@ export default function SubmissionsPage({
               Boolean(s.file_path)
 
             const openLabel =
-              subType === 'link'
-                ? '🔗 Buka Tautan'
-                : subType === 'code'
-                  ? '💻 Lihat Kode'
-                  : s.file_path
-                    ? 'Buka'
-                    : 'Dihapus'
+              openingId === s.id
+                ? 'Membuka...'
+                : subType === 'link'
+                  ? '🔗 Buka Tautan'
+                  : subType === 'code'
+                    ? '💻 Lihat Kode'
+                    : s.file_path
+                      ? 'Buka'
+                      : 'Dihapus'
 
             return (
               <article className="list-item" key={s.id}>
@@ -288,11 +273,17 @@ export default function SubmissionsPage({
                 <div className="score">
                   <b>{s.score ?? '-'}</b>
                   <div className="actions">
-                    <button disabled={!canOpen} onClick={() => openSubmissionWork(s)}>
+                    <button
+                      type="button"
+                      disabled={!canOpen || openingId === s.id}
+                      onClick={() => openSubmissionWork(s)}
+                    >
                       {openLabel}
                     </button>
                     {profile.role === 'teacher' && (
-                      <button onClick={() => setSelected(s)}>Nilai</button>
+                      <button type="button" onClick={() => setSelected(s)}>
+                        Nilai
+                      </button>
                     )}
                   </div>
                 </div>
@@ -303,7 +294,7 @@ export default function SubmissionsPage({
       )}
 
       {selected && (
-        <Modal title="Nilai tugas" onClose={() => setSelected(null)}>
+        <Modal title="Nilai tugas" onClose={() => !gradingBusy && setSelected(null)}>
           <form onSubmit={grade}>
             <Field label={`Nilai 0–${selected.assignments?.maximum_score || 100}`}>
               <input
@@ -318,7 +309,9 @@ export default function SubmissionsPage({
             <Field label="Umpan balik">
               <textarea name="feedback" defaultValue={selected.feedback || ''} required />
             </Field>
-            <button className="primary full">Simpan nilai</button>
+            <button className="primary full" disabled={gradingBusy}>
+              {gradingBusy ? 'Menyimpan...' : 'Simpan nilai'}
+            </button>
           </form>
         </Modal>
       )}
@@ -337,8 +330,13 @@ export default function SubmissionsPage({
                 type="button"
                 onClick={async () => {
                   if (!codePreview.submission_text) return
-                  await navigator.clipboard.writeText(codePreview.submission_text)
-                  setCopiedCode(true)
+                  try {
+                    await navigator.clipboard.writeText(codePreview.submission_text)
+                    setCopiedCode(true)
+                    toastSuccess('Jawaban disalin ke clipboard.')
+                  } catch {
+                    toastError('Browser membatasi akses clipboard.')
+                  }
                 }}
               >
                 {copiedCode ? '✓ Tersalin' : '📋 Salin Jawaban'}

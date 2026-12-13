@@ -10,7 +10,10 @@ import {
   type Announcement,
   type ClassLeaderboardRow,
 } from '../lib/announcements'
-import { date, Field, Modal } from '../components/UI'
+import { date } from '../lib/format'
+import { Field, Modal } from '../components/UI'
+import { ConfirmDialog } from '../components/Toast'
+import { useToast } from '../components/toastContext'
 
 type SubmissionWithDue = Submission & {
   is_late?: boolean | null
@@ -50,12 +53,14 @@ export default function Dashboard({
   readingProgress?: ReadingProgress[]
   setPage: (p: string) => void
 }) {
+  const { toastSuccess, toastError } = useToast()
   const teacher = profile.role === 'teacher'
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
   const [loadingAnn, setLoadingAnn] = useState(true)
   const [annModal, setAnnModal] = useState(false)
   const [savingAnn, setSavingAnn] = useState(false)
   const [leaderboard, setLeaderboard] = useState<ClassLeaderboardRow[]>([])
+  const [deleteTarget, setDeleteTarget] = useState<Announcement | null>(null)
 
   const loadAnnouncements = useCallback(async () => {
     setLoadingAnn(true)
@@ -99,9 +104,10 @@ export default function Dashboard({
         created_by: profile.id,
       })
       setAnnModal(false)
+      toastSuccess('Pengumuman berhasil diterbitkan.')
       await loadAnnouncements()
     } catch (err) {
-      alert(
+      toastError(
         getErrorMessage(
           err,
           'Gagal menerbitkan pengumuman. Pastikan skrip SQL Tahap 5 sudah dijalankan.'
@@ -115,19 +121,23 @@ export default function Dashboard({
   async function handleTogglePin(ann: Announcement) {
     try {
       await togglePinAnnouncement(ann.id, !ann.pinned)
+      toastSuccess(!ann.pinned ? 'Pengumuman disematkan di atas.' : 'Sematan pengumuman dilepas.')
       await loadAnnouncements()
     } catch (err) {
-      alert(getErrorMessage(err, 'Gagal mengubah status sematan.'))
+      toastError(getErrorMessage(err, 'Gagal mengubah status sematan.'))
     }
   }
 
-  async function handleDeleteAnnouncement(ann: Announcement) {
-    if (!confirm(`Hapus pengumuman "${ann.title}"?`)) return
+  async function confirmDeleteAnnouncement() {
+    if (!deleteTarget) return
+    const target = deleteTarget
+    setDeleteTarget(null)
     try {
-      await deleteAnnouncement(ann.id)
+      await deleteAnnouncement(target.id)
+      toastSuccess('Pengumuman dihapus.')
       await loadAnnouncements()
     } catch (err) {
-      alert(getErrorMessage(err, 'Gagal menghapus pengumuman.'))
+      toastError(getErrorMessage(err, 'Gagal menghapus pengumuman.'))
     }
   }
 
@@ -150,7 +160,6 @@ export default function Dashboard({
         [submissions.filter((s) => s.status === 'graded').length, 'Sudah dinilai'],
       ]
 
-  // Statistik rapor singkat untuk Beranda Santri (Fitur 5)
   const studentReport = useMemo(() => {
     if (teacher) return null
     const materialIds = new Set(materials.map((m) => m.id))
@@ -211,7 +220,7 @@ export default function Dashboard({
         <blockquote>“Ya Tuhanku, tambahkanlah kepadaku ilmu.” — QS. Taha: 114</blockquote>
       </div>
 
-      {/* Papan Pengumuman Kelas (Fitur 4) */}
+      {/* Papan Pengumuman Kelas */}
       {(teacher || announcements.length > 0) && (
         <section
           className="stat"
@@ -351,7 +360,7 @@ export default function Dashboard({
                       <button
                         type="button"
                         className="danger"
-                        onClick={() => handleDeleteAnnouncement(ann)}
+                        onClick={() => setDeleteTarget(ann)}
                       >
                         Hapus
                       </button>
@@ -373,7 +382,7 @@ export default function Dashboard({
         ))}
       </div>
 
-      {/* Kartu Rapor Singkat & Progres Belajar Santri (Fitur 5) */}
+      {/* Kartu Rapor Singkat & Progres Belajar Santri */}
       {!teacher && studentReport && (
         <div
           style={{
@@ -543,7 +552,7 @@ export default function Dashboard({
               ['Pengumpulan', 'Periksa tugas'],
               ['Storage', 'Kelola storage'],
             ].map(([p, l]) => (
-              <button key={p} onClick={() => setPage(p)}>
+              <button type="button" key={p} onClick={() => setPage(p)}>
                 {l}
                 <span>→</span>
               </button>
@@ -599,6 +608,16 @@ export default function Dashboard({
           </form>
         </Modal>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Hapus Pengumuman"
+        message={`Hapus pengumuman "${deleteTarget?.title || ''}"?`}
+        confirmText="Hapus"
+        danger
+        onConfirm={confirmDeleteAnnouncement}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </>
   )
 }

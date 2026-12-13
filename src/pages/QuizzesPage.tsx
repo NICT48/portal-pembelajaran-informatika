@@ -6,6 +6,8 @@ import {
   downloadQuizTemplateCsv,
   listQuizAttempts,
   listQuizQuestions,
+  listQuizQuestionsForStudent,
+  listQuizReviewForStudent,
   listQuizzes,
   parseQuestionsCsv,
   submitQuizAttempt,
@@ -14,9 +16,13 @@ import {
   type Quiz,
   type QuizAttempt,
   type QuizQuestion,
+  type StudentQuizQuestion,
 } from '../lib/quizzes'
-import { date, Empty, Field, Modal, PageHead } from '../components/UI'
-import { ConfirmDialog, useToast } from '../components/Toast'
+import { date, downloadCsvFile } from '../lib/format'
+import { Empty, Field, Modal, PageHead } from '../components/UI'
+import { ConfirmDialog } from '../components/Toast'
+import { useToast } from '../components/toastContext'
+import ClassSelector from '../components/ClassSelector'
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D']
 
@@ -59,31 +65,8 @@ function downloadAttemptsCsv(quiz: Quiz, attempts: QuizAttempt[], classMap: Map<
     date(a.submitted_at),
   ])
 
-  const bom = String.fromCharCode(0xfeff)
-  const csv =
-    bom +
-    [headers, ...rows]
-      .map((r) =>
-        r
-          .map((cell) => {
-            const s = cell == null ? '' : String(cell)
-            return s.includes('"') || s.includes(',') || s.includes('\n') || s.includes('\r')
-              ? `"${s.replace(/"/g, '""')}"`
-              : s
-          })
-          .join(',')
-      )
-      .join('\r\n')
-
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `nilai-kuis-${quiz.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
+  const slug = quiz.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  downloadCsvFile(`nilai-kuis-${slug}.csv`, headers, rows)
 }
 
 export default function QuizzesPage({
@@ -100,7 +83,6 @@ export default function QuizzesPage({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  // State dialog konfirmasi modern
   const [confirmState, setConfirmState] = useState<{
     title: string
     message: string
@@ -111,6 +93,7 @@ export default function QuizzesPage({
 
   // State Pembuatan Kuis (Guru)
   const [createOpen, setCreateOpen] = useState(false)
+  const [selectedClassIds, setSelectedClassIds] = useState<string[]>([])
   const [draftQuestions, setDraftQuestions] = useState<DraftQuestion[]>([emptyDraftQuestion()])
   const [csvText, setCsvText] = useState('')
   const [savingQuiz, setSavingQuiz] = useState(false)
@@ -124,12 +107,14 @@ export default function QuizzesPage({
 
   // State Pengerjaan Kuis (Santri)
   const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(null)
-  const [activeQuestions, setActiveQuestions] = useState<QuizQuestion[]>([])
+  const [activeQuestions, setActiveQuestions] = useState<StudentQuizQuestion[]>([])
   const [currentQuestionIdx, setCurrentQuestionIdx] = useState<number>(0)
   const [studentAnswers, setStudentAnswers] = useState<Record<string, number>>({})
   const [secondsLeft, setSecondsLeft] = useState<number>(0)
   const [submittingQuiz, setSubmittingQuiz] = useState(false)
   const questionRefs = useRef<Array<HTMLDivElement | null>>([])
+  const quizEndsAtRef = useRef<number>(0)
+  const autoSubmittedRef = useRef<boolean>(false)
 
   // State Review Hasil Kuis (Santri)
   const [reviewData, setReviewData] = useState<{
@@ -170,68 +155,42 @@ export default function QuizzesPage({
     if (!activeQuiz || submittingQuiz) return
     setSubmittingQuiz(true)
     try {
-      let correctCount = 0
-      for (const q of activeQuestions) {
-        if (studentAnswers[q.id] === q.correct_index) {
-          correctCount += 1
-        }
-      }
-      const total = activeQuestions.length
-      const score = total > 0 ? Math.round((correctCount / total) * 100) : 0
-
-      await submitQuizAttempt({
+      const savedAttempt = await submitQuizAttempt({
         quiz_id: activeQuiz.id,
         student_id: profile.id,
         answers: studentAnswers,
-        score,
-        correct_count: correctCount,
-        total_questions: total,
       })
 
       const finishedQuiz = activeQuiz
-      const finishedQuestions = activeQuestions
-      const finishedAnswers = { ...studentAnswers }
+      const reviewQuestions = await listQuizReviewForStudent(finishedQuiz.id).catch(() => [])
 
       setActiveQuiz(null)
       setActiveQuestions([])
       await loadAll()
-      toastSuccess(`Kuis selesai! Skor akhir Anda: ${score}`)
+      toastSuccess(`Kuis selesai! Skor akhir Anda: ${savedAttempt.score}`)
 
       setReviewData({
         quiz: finishedQuiz,
-        questions: finishedQuestions,
-        attempt: {
-          id: 'latest',
-          quiz_id: finishedQuiz.id,
-          student_id: profile.id,
-          answers: finishedAnswers,
-          score,
-          correct_count: correctCount,
-          total_questions: total,
-          submitted_at: new Date().toISOString(),
-        },
+        questions: reviewQuestions,
+        attempt: savedAttempt,
       })
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Gagal mengirim hasil kuis.')
     } finally {
       setSubmittingQuiz(false)
     }
-  }, [
-    activeQuiz,
-    activeQuestions,
-    studentAnswers,
-    submittingQuiz,
-    profile.id,
-    loadAll,
-    toastSuccess,
-    toastError,
-  ])
+  }, [activeQuiz, studentAnswers, submittingQuiz, profile.id, loadAll, toastSuccess, toastError])
+
+  const submitAnswersRef = useRef(submitStudentAnswersNow)
+  useEffect(() => {
+    submitAnswersRef.current = submitStudentAnswersNow
+  }, [submitStudentAnswersNow])
 
   const requestFinishStudentQuiz = useCallback(
     (autoSubmit = false) => {
       if (!activeQuiz || submittingQuiz) return
       if (autoSubmit) {
-        submitStudentAnswersNow()
+        void submitAnswersRef.current()
         return
       }
       const answeredCount = Object.keys(studentAnswers).length
@@ -246,24 +205,30 @@ export default function QuizzesPage({
         confirmText: 'Kirim Jawaban',
         onConfirm: () => {
           setConfirmState(null)
-          submitStudentAnswersNow()
+          void submitAnswersRef.current()
         },
       })
     },
-    [activeQuiz, activeQuestions.length, studentAnswers, submittingQuiz, submitStudentAnswersNow]
+    [activeQuiz, activeQuestions.length, studentAnswers, submittingQuiz]
   )
 
+  const activeQuizId = activeQuiz?.id
   useEffect(() => {
-    if (!activeQuiz) return
-    if (secondsLeft <= 0) {
-      requestFinishStudentQuiz(true)
-      return
+    if (!activeQuizId) return
+
+    const syncClock = () => {
+      const remaining = Math.max(0, Math.ceil((quizEndsAtRef.current - Date.now()) / 1000))
+      setSecondsLeft(remaining)
+      if (remaining <= 0 && !autoSubmittedRef.current) {
+        autoSubmittedRef.current = true
+        void submitAnswersRef.current()
+      }
     }
-    const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => prev - 1)
-    }, 1000)
+
+    syncClock()
+    const timer = window.setInterval(syncClock, 1000)
     return () => window.clearInterval(timer)
-  }, [activeQuiz, secondsLeft, requestFinishStudentQuiz])
+  }, [activeQuizId])
 
   function jumpToQuestion(idx: number) {
     setCurrentQuestionIdx(idx)
@@ -301,6 +266,11 @@ export default function QuizzesPage({
     e.preventDefault()
     if (savingQuiz) return
 
+    if (selectedClassIds.length === 0) {
+      toastError('Pilih minimal satu kelas penerima kuis terlebih dahulu.')
+      return
+    }
+
     const validQuestions = draftQuestions.filter(
       (q) =>
         q.question_text.trim() !== '' &&
@@ -317,7 +287,6 @@ export default function QuizzesPage({
       const f = new FormData(e.currentTarget)
       const title = String(f.get('title') || '').trim()
       const description = String(f.get('description') || '').trim()
-      const class_ids = f.getAll('classes').map(String)
       const duration_minutes = Math.max(1, Number(f.get('duration_minutes') || 30))
       const passing_score = Math.min(100, Math.max(0, Number(f.get('passing_score') || 75)))
       const dueRaw = String(f.get('due_at') || '').trim()
@@ -327,7 +296,7 @@ export default function QuizzesPage({
         {
           title,
           description,
-          class_ids,
+          class_ids: selectedClassIds,
           duration_minutes,
           passing_score,
           due_at: dueRaw ? new Date(dueRaw).toISOString() : null,
@@ -338,6 +307,7 @@ export default function QuizzesPage({
       )
 
       setCreateOpen(false)
+      setSelectedClassIds([])
       setDraftQuestions([emptyDraftQuestion()])
       setCsvText('')
       toastSuccess(`Kuis "${title}" (${validQuestions.length} soal) berhasil disimpan.`)
@@ -386,11 +356,13 @@ export default function QuizzesPage({
         setConfirmState(null)
         setLoadingModal(true)
         try {
-          const qs = await listQuizQuestions(q.id)
+          const qs = await listQuizQuestionsForStudent(q.id)
           if (qs.length === 0) {
             toastError('Kuis ini belum memiliki butir soal.')
             return
           }
+          autoSubmittedRef.current = false
+          quizEndsAtRef.current = Date.now() + q.duration_minutes * 60_000
           setStudentAnswers({})
           setCurrentQuestionIdx(0)
           setActiveQuestions(qs)
@@ -408,7 +380,7 @@ export default function QuizzesPage({
   async function handleReviewAttempt(q: Quiz, attempt: QuizAttempt) {
     setLoadingModal(true)
     try {
-      const qs = await listQuizQuestions(q.id)
+      const qs = await listQuizReviewForStudent(q.id)
       setReviewData({ quiz: q, attempt, questions: qs })
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Gagal membuka pembahasan hasil kuis.')
@@ -428,7 +400,14 @@ export default function QuizzesPage({
         }
         action={
           isTeacher ? (
-            <button type="button" className="primary" onClick={() => setCreateOpen(true)}>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                setSelectedClassIds(classes.length === 1 ? [classes[0].id] : [])
+                setCreateOpen(true)
+              }}
+            >
               + Buat Kuis Baru
             </button>
           ) : undefined
@@ -590,16 +569,13 @@ export default function QuizzesPage({
             <Field label="Deskripsi / Petunjuk (Opsional)">
               <textarea name="description" rows={2} placeholder="Petunjuk singkat pengerjaan kuis..." />
             </Field>
-            <Field label="Kelas Penerima">
-              <select name="classes" multiple required size={4}>
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-              <small>Tahan Ctrl untuk memilih beberapa kelas.</small>
-            </Field>
+
+            <ClassSelector
+              label="Kelas Penerima"
+              classes={classes}
+              selectedIds={selectedClassIds}
+              onChange={setSelectedClassIds}
+            />
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
               <Field label="Durasi (Menit)">
@@ -928,7 +904,6 @@ export default function QuizzesPage({
             })
           }
         >
-          {/* Bar Status Timer & Jumlah Terjawab */}
           <div className={`quiz-timer-bar ${secondsLeft <= 60 ? 'urgent' : ''}`}>
             <span>
               Terjawab:{' '}
@@ -939,7 +914,6 @@ export default function QuizzesPage({
             <b>⏱ Sisa Waktu: {formatSeconds(secondsLeft)}</b>
           </div>
 
-          {/* Palet Navigasi Nomor Soal */}
           <div className="quiz-nav-palette" aria-label="Navigasi nomor soal">
             {activeQuestions.map((q, idx) => {
               const isAnswered = typeof studentAnswers[q.id] === 'number'
@@ -960,7 +934,6 @@ export default function QuizzesPage({
             })}
           </div>
 
-          {/* Daftar Soal dengan Kartu Opsi Interaktif */}
           <div
             style={{
               display: 'flex',
@@ -1052,47 +1025,51 @@ export default function QuizzesPage({
             </p>
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px',
-              maxHeight: '340px',
-              overflowY: 'auto',
-            }}
-          >
-            {reviewData.questions.map((q, idx) => {
-              const chosen = reviewData.attempt.answers[q.id]
-              const isRight = chosen === q.correct_index
-              return (
-                <div
-                  key={q.id}
-                  className={`quiz-review-item ${isRight ? 'right' : 'wrong'}`}
-                >
-                  <b>
-                    {idx + 1}. {q.question_text}
-                  </b>
-                  <p style={{ margin: '4px 0 0' }}>
-                    Jawaban Anda:{' '}
+          {reviewData.questions.length === 0 ? (
+            <Empty text="Detail soal pembahasan belum tersedia." />
+          ) : (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+                maxHeight: '340px',
+                overflowY: 'auto',
+              }}
+            >
+              {reviewData.questions.map((q, idx) => {
+                const chosen = reviewData.attempt.answers[q.id]
+                const isRight = chosen === q.correct_index
+                return (
+                  <div
+                    key={q.id}
+                    className={`quiz-review-item ${isRight ? 'right' : 'wrong'}`}
+                  >
                     <b>
-                      {typeof chosen === 'number'
-                        ? `${OPTION_LETTERS[chosen]}. ${q.options[chosen]}`
-                        : 'Tidak dijawab'}
-                    </b>{' '}
-                    {isRight ? '✓' : '✗'}
-                  </p>
-                  {!isRight && (
-                    <p style={{ margin: '2px 0 0', fontWeight: 600 }}>
-                      Kunci Jawaban:{' '}
+                      {idx + 1}. {q.question_text}
+                    </b>
+                    <p style={{ margin: '4px 0 0' }}>
+                      Jawaban Anda:{' '}
                       <b>
-                        {OPTION_LETTERS[q.correct_index]}. {q.options[q.correct_index]}
-                      </b>
+                        {typeof chosen === 'number'
+                          ? `${OPTION_LETTERS[chosen]}. ${q.options[chosen]}`
+                          : 'Tidak dijawab'}
+                      </b>{' '}
+                      {isRight ? '✓' : '✗'}
                     </p>
-                  )}
-                </div>
-              )
-            })}
-          </div>
+                    {!isRight && (
+                      <p style={{ margin: '2px 0 0', fontWeight: 600 }}>
+                        Kunci Jawaban:{' '}
+                        <b>
+                          {OPTION_LETTERS[q.correct_index]}. {q.options[q.correct_index]}
+                        </b>
+                      </p>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </Modal>
       )}
 

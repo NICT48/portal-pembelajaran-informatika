@@ -285,10 +285,15 @@ textarea:focus-visible,
   justify-content: space-between;
   gap: var(--space-8);
 }
-.auth-art h1 {
+.auth-art h1,
+.auth-art .auth-hero-title {
   font-size: clamp(28px, 3.5vw, 44px);
   font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  color: var(--text);
   max-width: 560px;
+  margin: var(--space-3) 0 var(--space-2);
 }
 .auth-art p {
   color: var(--text-body);
@@ -346,6 +351,7 @@ textarea:focus-visible,
   height: 3px;
   background: linear-gradient(90deg, var(--accent), var(--accent-secondary));
 }
+.auth-card > h1,
 .auth-card > h2 {
   text-align: center;
   font-size: 22px;
@@ -357,6 +363,12 @@ textarea:focus-visible,
   color: var(--text-muted);
   margin-top: var(--space-1);
 }
+.auth-hint {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  margin-top: var(--space-3);
+}
 
 .logo {
   width: 76px;
@@ -365,10 +377,8 @@ textarea:focus-visible,
   border-radius: var(--radius-md);
   display: grid;
   place-items: center;
-  background: transparent url('/logo-icon.png') center / contain no-repeat;
+  background: transparent;
   border: 0;
-  color: transparent;
-  font-size: 0;
   overflow: hidden;
   flex-shrink: 0;
   filter: drop-shadow(0 4px 12px var(--accent-glow));
@@ -378,8 +388,7 @@ textarea:focus-visible,
   height: 42px;
   margin: 0;
   border-radius: var(--radius-sm);
-  background: transparent url('/logo-icon.png') center / contain no-repeat;
-  font-size: 0;
+  background: transparent;
 }
 .logo img,
 .logo.small img {
@@ -1046,6 +1055,7 @@ table select {
 .quick {
   padding: var(--space-6);
 }
+.quick h2,
 .quick h3 {
   font-size: 15px;
   font-weight: 600;
@@ -2326,6 +2336,39 @@ tbody tr {
   border: 1px solid var(--border-input);
   color: var(--accent);
   font-weight: 600;
+}
+
+/* Manajemen Storage (Adaptif Terang & Gelap) */
+.storage-quota-card {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  margin-bottom: var(--space-4);
+}
+.storage-bar-track {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.storage-quota-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-height: 700px) {
+  .auth-panel { padding: var(--space-5) var(--space-4); }
+  .auth-card { padding: var(--space-6); }
 }
 
 @media (max-width: 768px) {

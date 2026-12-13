@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Assignment, Material, Profile, Submission } from '../lib/types'
 import { deleteMaterial, signedUrl } from '../lib/api'
 import { supabase } from '../lib/supabase'
-import { date, Empty, Modal, PageHead, fmt } from '../components/UI'
+import { date, fmt } from '../lib/format'
+import { Empty, Modal, PageHead } from '../components/UI'
+import { ConfirmDialog } from '../components/Toast'
+import { useToast } from '../components/toastContext'
 
 type StorageRpcRow = {
   id: string
@@ -13,12 +16,6 @@ type StorageRpcRow = {
   created_at: string | null
 }
 
-type AssignmentWithFile = Assignment & {
-  file_path?: string | null
-  file_name?: string | null
-  file_size?: number | null
-}
-
 type FileCategory = 'material' | 'assignment' | 'submission' | 'orphan'
 
 type EnrichedStorageItem = StorageRpcRow & {
@@ -27,7 +24,7 @@ type EnrichedStorageItem = StorageRpcRow & {
   contextLabel: string
   statusBadge: string
   material?: Material
-  assignment?: AssignmentWithFile
+  assignment?: Assignment
   submission?: Submission
 }
 
@@ -47,6 +44,24 @@ function extractShortFileName(path: string) {
   return raw.replace(/^\d+_/, '')
 }
 
+async function markSubmissionFileDeleted(submissionId: string, oldName: string) {
+  const nextName = `${oldName} (berkas dihapus)`
+  const rpcRes = await supabase.rpc('teacher_mark_submission_file_deleted', {
+    p_submission_id: submissionId,
+    p_new_file_name: nextName,
+  })
+  if (!rpcRes.error) return
+
+  const { error: updErr } = await supabase
+    .from('submissions')
+    .update({
+      file_path: '',
+      file_name: nextName,
+    })
+    .eq('id', submissionId)
+  if (updErr) throw updErr
+}
+
 export default function StoragePage({
   profile,
   materials,
@@ -60,6 +75,7 @@ export default function StoragePage({
   submissions: Submission[]
   reload: () => void
 }) {
+  const { toastSuccess, toastError } = useToast()
   const [rawObjects, setRawObjects] = useState<StorageRpcRow[]>([])
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -72,6 +88,13 @@ export default function StoragePage({
     title: string
     url: string
     isPdf: boolean
+  } | null>(null)
+  const [confirmState, setConfirmState] = useState<{
+    title: string
+    message: string
+    confirmText?: string
+    danger?: boolean
+    onConfirm: () => void
   } | null>(null)
 
   const loadStorageObjects = useCallback(async () => {
@@ -103,8 +126,8 @@ export default function StoragePage({
       if (m.file_path) materialByPath.set(m.file_path, m)
     }
 
-    const assignmentByPath = new Map<string, AssignmentWithFile>()
-    for (const a of assignments as AssignmentWithFile[]) {
+    const assignmentByPath = new Map<string, Assignment>()
+    for (const a of assignments) {
       if (a.file_path) assignmentByPath.set(a.file_path, a)
     }
 
@@ -246,13 +269,13 @@ export default function StoragePage({
         window.open(url, '_blank', 'noopener,noreferrer')
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal membuka berkas.')
+      toastError(err instanceof Error ? err.message : 'Gagal membuka berkas.')
     } finally {
       setBusyId(null)
     }
   }
 
-  async function handleDeleteSingle(item: EnrichedStorageItem) {
+  function handleDeleteSingle(item: EnrichedStorageItem) {
     if (busyId || bulkBusy) return
 
     let confirmMsg = `Hapus berkas "${item.displayName}" (${formatBytes(item.size_bytes)}) dari Storage?`
@@ -264,125 +287,130 @@ export default function StoragePage({
       confirmMsg = `Hapus berkas jawaban milik ${item.displayName} (${formatBytes(item.size_bytes)}) untuk menghemat Storage? Nilai dan umpan balik santri tetap tersimpan.`
     }
 
-    if (!confirm(confirmMsg)) return
+    setConfirmState({
+      title: 'Hapus Berkas Storage',
+      message: confirmMsg,
+      confirmText: 'Hapus Berkas',
+      danger: true,
+      onConfirm: async () => {
+        setConfirmState(null)
+        setBusyId(item.id)
+        try {
+          if (item.category === 'material' && item.material) {
+            await deleteMaterial(item.material)
+            reload()
+          } else if (item.category === 'assignment' && item.assignment) {
+            const { error: rmErr } = await supabase.storage
+              .from('materials')
+              .remove([item.file_path])
+            if (rmErr) throw rmErr
 
-    setBusyId(item.id)
-    try {
-      if (item.category === 'material' && item.material) {
-        await deleteMaterial(item.material)
-        reload()
-      } else if (item.category === 'assignment' && item.assignment) {
-        const { error: rmErr } = await supabase.storage
-          .from('materials')
-          .remove([item.file_path])
-        if (rmErr) throw rmErr
+            const { error: updErr } = await supabase
+              .from('assignments')
+              .update({ file_path: null, file_name: null, file_size: null })
+              .eq('id', item.assignment.id)
+            if (updErr) throw updErr
+            reload()
+          } else if (item.category === 'submission' && item.submission) {
+            const { error: rmErr } = await supabase.storage
+              .from('submissions')
+              .remove([item.file_path])
+            if (rmErr) throw rmErr
 
-        const { error: updErr } = await supabase
-          .from('assignments')
-          .update({ file_path: null, file_name: null, file_size: null })
-          .eq('id', item.assignment.id)
-        if (updErr) throw updErr
-        reload()
-      } else if (item.category === 'submission' && item.submission) {
-        const { error: rmErr } = await supabase.storage
-          .from('submissions')
-          .remove([item.file_path])
-        if (rmErr) throw rmErr
+            const oldName = item.submission.file_name || extractShortFileName(item.file_path)
+            await markSubmissionFileDeleted(item.submission.id, oldName)
+            reload()
+          } else {
+            const { error: rmErr } = await supabase.storage
+              .from(item.bucket_id)
+              .remove([item.file_path])
+            if (rmErr) throw rmErr
+          }
 
-        const oldName = item.submission.file_name || extractShortFileName(item.file_path)
-        const { error: updErr } = await supabase
-          .from('submissions')
-          .update({
-            file_path: '',
-            file_name: `${oldName} (berkas dihapus)`,
-          })
-          .eq('id', item.submission.id)
-        if (updErr) throw updErr
-        reload()
-      } else {
-        const { error: rmErr } = await supabase.storage
-          .from(item.bucket_id)
-          .remove([item.file_path])
-        if (rmErr) throw rmErr
-      }
-
-      await loadStorageObjects()
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal menghapus berkas dari Storage.')
-    } finally {
-      setBusyId(null)
-    }
+          toastSuccess('Berkas berhasil dihapus dari Storage.')
+          await loadStorageObjects()
+        } catch (err) {
+          toastError(err instanceof Error ? err.message : 'Gagal menghapus berkas dari Storage.')
+        } finally {
+          setBusyId(null)
+        }
+      },
+    })
   }
 
-  async function handleCleanOrphans() {
+  function handleCleanOrphans() {
     const orphans = enrichedItems.filter((i) => i.category === 'orphan')
     if (orphans.length === 0 || bulkBusy) return
 
-    const ok = confirm(
-      `Hapus permanen ${orphans.length} berkas yatim (${formatBytes(summary.orphanBytes)}) yang sudah tidak terhubung ke materi, tugas, maupun pengumpulan?`
-    )
-    if (!ok) return
+    setConfirmState({
+      title: 'Bersihkan Berkas Yatim',
+      message: `Hapus permanen ${orphans.length} berkas yatim (${formatBytes(summary.orphanBytes)}) yang sudah tidak terhubung ke materi, tugas, maupun pengumpulan?`,
+      confirmText: 'Bersihkan Sekarang',
+      danger: true,
+      onConfirm: async () => {
+        setConfirmState(null)
+        setBulkBusy(true)
+        try {
+          const matPaths = orphans.filter((o) => o.bucket_id === 'materials').map((o) => o.file_path)
+          const subPaths = orphans.filter((o) => o.bucket_id === 'submissions').map((o) => o.file_path)
 
-    setBulkBusy(true)
-    try {
-      const matPaths = orphans.filter((o) => o.bucket_id === 'materials').map((o) => o.file_path)
-      const subPaths = orphans.filter((o) => o.bucket_id === 'submissions').map((o) => o.file_path)
+          if (matPaths.length > 0) {
+            const { error: e1 } = await supabase.storage.from('materials').remove(matPaths)
+            if (e1) throw e1
+          }
+          if (subPaths.length > 0) {
+            const { error: e2 } = await supabase.storage.from('submissions').remove(subPaths)
+            if (e2) throw e2
+          }
 
-      if (matPaths.length > 0) {
-        const { error: e1 } = await supabase.storage.from('materials').remove(matPaths)
-        if (e1) throw e1
-      }
-      if (subPaths.length > 0) {
-        const { error: e2 } = await supabase.storage.from('submissions').remove(subPaths)
-        if (e2) throw e2
-      }
-
-      await loadStorageObjects()
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal membersihkan berkas yatim.')
-    } finally {
-      setBulkBusy(false)
-    }
+          toastSuccess(`${orphans.length} berkas yatim berhasil dibersihkan.`)
+          await loadStorageObjects()
+        } catch (err) {
+          toastError(err instanceof Error ? err.message : 'Gagal membersihkan berkas yatim.')
+        } finally {
+          setBulkBusy(false)
+        }
+      },
+    })
   }
 
-  async function handleCleanGradedSubmissions() {
+  function handleCleanGradedSubmissions() {
     const graded = enrichedItems.filter(
       (i) => i.category === 'submission' && i.submission?.status === 'graded'
     )
     if (graded.length === 0 || bulkBusy) return
 
-    const ok = confirm(
-      `Hapus ${graded.length} berkas tugas santri yang SUDAH DINILAI (${formatBytes(summary.gradedSubBytes)}) untuk mengosongkan Storage?
+    setConfirmState({
+      title: 'Hapus Berkas Tugas Sudah Dinilai',
+      message: `Hapus ${graded.length} berkas tugas santri yang SUDAH DINILAI (${formatBytes(summary.gradedSubBytes)}) untuk mengosongkan Storage?\n\nCatatan: Nilai dan umpan balik santri tetap aman di database.`,
+      confirmText: 'Hapus Berkas',
+      danger: true,
+      onConfirm: async () => {
+        setConfirmState(null)
+        setBulkBusy(true)
+        try {
+          const paths = graded.map((g) => g.file_path)
+          const { error: rmErr } = await supabase.storage.from('submissions').remove(paths)
+          if (rmErr) throw rmErr
 
-Catatan: Nilai dan umpan balik santri tetap aman di database.`
-    )
-    if (!ok) return
+          for (const item of graded) {
+            if (!item.submission) continue
+            const oldName = item.submission.file_name || extractShortFileName(item.file_path)
+            await markSubmissionFileDeleted(item.submission.id, oldName)
+          }
 
-    setBulkBusy(true)
-    try {
-      const paths = graded.map((g) => g.file_path)
-      const { error: rmErr } = await supabase.storage.from('submissions').remove(paths)
-      if (rmErr) throw rmErr
-
-      for (const item of graded) {
-        if (!item.submission) continue
-        const oldName = item.submission.file_name || extractShortFileName(item.file_path)
-        await supabase
-          .from('submissions')
-          .update({
-            file_path: '',
-            file_name: `${oldName} (berkas dihapus)`,
-          })
-          .eq('id', item.submission.id)
-      }
-
-      reload()
-      await loadStorageObjects()
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal membersihkan berkas tugas yang sudah dinilai.')
-    } finally {
-      setBulkBusy(false)
-    }
+          toastSuccess(`${graded.length} berkas tugas yang sudah dinilai berhasil dibersihkan.`)
+          reload()
+          await loadStorageObjects()
+        } catch (err) {
+          toastError(
+            err instanceof Error ? err.message : 'Gagal membersihkan berkas tugas yang sudah dinilai.'
+          )
+        } finally {
+          setBulkBusy(false)
+        }
+      },
+    })
   }
 
   const barColor =
@@ -390,7 +418,7 @@ Catatan: Nilai dan umpan balik santri tetap aman di database.`
       ? '#dc2626'
       : summary.percentUsed >= 70
         ? '#d97706'
-        : '#0f766e'
+        : '#059669'
 
   return (
     <>
@@ -404,32 +432,10 @@ Catatan: Nilai dan umpan balik santri tetap aman di database.`
         }
       />
 
-      {error && (
-        <div
-          style={{
-            padding: '12px 14px',
-            borderRadius: '10px',
-            background: '#fef2f2',
-            border: '1px solid #fecaca',
-            color: '#991b1b',
-            marginBottom: '16px',
-            fontSize: '0.9rem',
-          }}
-        >
-          {error}
-        </div>
-      )}
+      {error && <div className="notice error">{error}</div>}
 
       {/* Bilah Kapasitas Kuota 1 GB */}
-      <div
-        style={{
-          padding: '16px',
-          borderRadius: '12px',
-          background: '#ffffff',
-          border: '1px solid #e2e8f0',
-          marginBottom: '16px',
-        }}
-      >
+      <div className="storage-quota-card">
         <div
           style={{
             display: 'flex',
@@ -449,15 +455,7 @@ Catatan: Nilai dan umpan balik santri tetap aman di database.`
           </span>
         </div>
 
-        <div
-          style={{
-            width: '100%',
-            height: '12px',
-            borderRadius: '999px',
-            background: '#e2e8f0',
-            overflow: 'hidden',
-          }}
-        >
+        <div className="storage-bar-track">
           <div
             style={{
               width: `${Math.max(summary.totalBytes > 0 ? 2 : 0, summary.percentUsed)}%`,
@@ -469,16 +467,7 @@ Catatan: Nilai dan umpan balik santri tetap aman di database.`
         </div>
 
         {(summary.orphanCount > 0 || summary.gradedSubCount > 0) && (
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '8px',
-              marginTop: '14px',
-              paddingTop: '12px',
-              borderTop: '1px solid #f1f5f9',
-            }}
-          >
+          <div className="storage-quota-actions">
             {summary.orphanCount > 0 && (
               <button
                 type="button"
@@ -612,6 +601,16 @@ Catatan: Nilai dan umpan balik santri tetap aman di database.`
           </a>
         </Modal>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title || ''}
+        message={confirmState?.message || ''}
+        confirmText={confirmState?.confirmText}
+        danger={confirmState?.danger}
+        onConfirm={() => confirmState?.onConfirm()}
+        onCancel={() => setConfirmState(null)}
+      />
     </>
   )
 }

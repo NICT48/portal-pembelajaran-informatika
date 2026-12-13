@@ -83,6 +83,10 @@ Hasil yang benar: `Success. No rows returned` atau sukses tanpa pesan error.
 
 Script ini membuat semua tabel, 12 kelas awal, RLS, bucket privat, dan fungsi pengumpulan/penilaian. Supabase menggunakan RLS untuk membatasi baris yang boleh dibaca atau diubah oleh pengguna.
 
+Untuk fitur lengkap (Progres Membaca, Papan Pengumuman, Kuis Server-Side, Manajemen Storage, dan Admin Santri), jalankan juga secara berurutan di SQL Editor:
+1. `supabase/04_reading_progress.sql`
+2. `supabase/05_complete_schema_and_security.sql`
+
 ## 5. Pengaturan Authentication
 
 1. Buka **Authentication > Providers > Email**.

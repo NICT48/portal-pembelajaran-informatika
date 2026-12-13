@@ -1,25 +1,12 @@
 import { useState } from 'react'
-import type { Assignment, ClassRoom, Profile, Submission } from '../lib/types'
+import type { Assignment, ClassRoom, Profile, Submission, SubmissionMode } from '../lib/types'
 import { createAssignment, deleteAssignment, signedUrl, submitWork } from '../lib/api'
 import { supabase } from '../lib/supabase'
-import { date, Empty, Field, Modal, PageHead } from '../components/UI'
-
-type SubmissionMode = 'file' | 'link' | 'code' | 'any'
-
-type AssignmentExtended = Assignment & {
-  file_path?: string | null
-  file_name?: string | null
-  file_size?: number | null
-  submission_mode?: SubmissionMode | null
-  allow_late?: boolean | null
-}
-
-type SubmissionExtended = Submission & {
-  submission_type?: 'file' | 'link' | 'code' | null
-  submission_url?: string | null
-  submission_text?: string | null
-  is_late?: boolean | null
-}
+import { date, isSafeHttpUrl } from '../lib/format'
+import { Empty, Field, Modal, PageHead } from '../components/UI'
+import { ConfirmDialog } from '../components/Toast'
+import { useToast } from '../components/toastContext'
+import ClassSelector from '../components/ClassSelector'
 
 const MAX_ASSIGNMENT_PDF_BYTES = 10 * 1024 * 1024 // 10 MB
 const MAX_SUBMISSION_BYTES = 2 * 1024 * 1024 // 2 MB
@@ -116,18 +103,18 @@ export default function AssignmentsPage({
   submissions: Submission[]
   reload: () => void
 }) {
+  const { toastSuccess, toastError } = useToast()
   const [open, setOpen] = useState(false)
-  const [selected, setSelected] = useState<AssignmentExtended | null>(null)
+  const [selectedClassIds, setSelectedClassIds] = useState<string[]>([])
+  const [selected, setSelected] = useState<Assignment | null>(null)
   const [activeSubmitTab, setActiveSubmitTab] = useState<'file' | 'link' | 'code'>('file')
   const [pdfModal, setPdfModal] = useState<{ title: string; url: string } | null>(null)
   const [openingPdfId, setOpeningPdfId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [statusNote, setStatusNote] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState<Assignment | null>(null)
 
-  const items = assignments as AssignmentExtended[]
-  const typedSubmissions = submissions as SubmissionExtended[]
-
-  function openSubmitModal(a: AssignmentExtended) {
+  function openSubmitModal(a: Assignment) {
     const mode = a.submission_mode || 'file'
     if (mode === 'link') setActiveSubmitTab('link')
     else if (mode === 'code') setActiveSubmitTab('code')
@@ -138,6 +125,12 @@ export default function AssignmentsPage({
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy) return
+
+    if (selectedClassIds.length === 0) {
+      toastError('Pilih minimal satu kelas penerima tugas.')
+      return
+    }
+
     setBusy(true)
     setStatusNote('')
 
@@ -145,11 +138,11 @@ export default function AssignmentsPage({
 
     try {
       const f = new FormData(e.currentTarget)
-      const title = String(f.get('title')).trim()
-      const description = String(f.get('description')).trim()
-      const due_at = String(f.get('due'))
+      const title = String(f.get('title') || '').trim()
+      const description = String(f.get('description') || '').trim()
+      const dueRaw = String(f.get('due') || '')
+      const due_at = dueRaw ? new Date(dueRaw).toISOString() : ''
       const maximum_score = Number(f.get('score'))
-      const classIds = f.getAll('classes').map(String)
       const submission_mode = String(f.get('submission_mode') || 'file') as SubmissionMode
       const allow_late = String(f.get('allow_late') || 'true') === 'true'
       const rawFile = f.get('file')
@@ -173,89 +166,61 @@ export default function AssignmentsPage({
 
       setStatusNote('Menerbitkan tugas...')
 
-      const beforeRes = await supabase
-        .from('assignments')
-        .select('id')
-        .eq('teacher_id', profile.id)
-      const beforeIds = new Set((beforeRes.data || []).map((r) => String(r.id)))
-
       await createAssignment({
         title,
         description,
         due_at,
         maximum_score,
-        classIds,
+        classIds: selectedClassIds,
         teacherId: profile.id,
+        submission_mode,
+        allow_late,
+        file_path: uploadedPath,
+        file_name: attachment?.name ?? null,
+        file_size: attachment?.size ?? null,
       })
 
-      const afterRes = await supabase
-        .from('assignments')
-        .select('id, title')
-        .eq('teacher_id', profile.id)
-
-      const createdRow =
-        (afterRes.data || []).find((r) => !beforeIds.has(String(r.id))) ||
-        (afterRes.data || []).find((r) => r.title === title)
-
-      if (createdRow) {
-        const updatePayload: Record<string, unknown> = {
-          submission_mode,
-          allow_late,
-        }
-        if (uploadedPath && attachment) {
-          updatePayload.file_path = uploadedPath
-          updatePayload.file_name = attachment.name
-          updatePayload.file_size = attachment.size
-        }
-
-        const { error: updateErr } = await supabase
-          .from('assignments')
-          .update(updatePayload)
-          .eq('id', createdRow.id)
-
-        if (updateErr) {
-          throw new Error(
-            'Tugas terbit, tetapi pengaturan mode/lampiran gagal disimpan. Pastikan skrip SQL Tahap 5 sudah dijalankan.'
-          )
-        }
-      }
-
       setOpen(false)
+      setSelectedClassIds([])
+      toastSuccess(`Tugas "${title}" berhasil diterbitkan.`)
       reload()
     } catch (err) {
       if (uploadedPath) {
         await supabase.storage.from('materials').remove([uploadedPath]).catch(() => {})
       }
-      alert(err instanceof Error ? err.message : 'Gagal membuat tugas.')
+      toastError(err instanceof Error ? err.message : 'Gagal membuat tugas.')
     } finally {
       setBusy(false)
       setStatusNote('')
     }
   }
 
-  async function openAttachment(a: AssignmentExtended) {
+  async function openAttachment(a: Assignment) {
     if (!a.file_path || openingPdfId) return
     setOpeningPdfId(a.id)
     try {
       const url = await signedUrl('materials', a.file_path)
       setPdfModal({ title: a.file_name || `Lampiran: ${a.title}`, url })
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal membuka lampiran soal PDF.')
+      toastError(err instanceof Error ? err.message : 'Gagal membuka lampiran soal PDF.')
     } finally {
       setOpeningPdfId(null)
     }
   }
 
-  async function handleDelete(a: AssignmentExtended) {
-    if (!confirm('Hapus tugas ini?')) return
+  async function confirmDeleteAssignment() {
+    if (!deleteTarget) return
+    const target = deleteTarget
+    setDeleteTarget(null)
     try {
-      if (a.file_path) {
-        await supabase.storage.from('materials').remove([a.file_path]).catch(() => {})
+      if (target.file_path) {
+        await supabase.storage.from('materials').remove([target.file_path]).catch(() => {})
       }
-      await deleteAssignment(a.id)
+      await deleteAssignment(target.id)
+      toastSuccess(`Tugas "${target.title}" dihapus.`)
       reload()
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal menghapus tugas.')
+      toastError(err instanceof Error ? err.message : 'Gagal menghapus tugas.')
     }
   }
 
@@ -266,10 +231,8 @@ export default function AssignmentsPage({
     setStatusNote('')
 
     try {
-      const nowIso = new Date().toISOString()
-      const isLate = selected.due_at
-        ? new Date(nowIso).getTime() > new Date(selected.due_at).getTime()
-        : false
+      const nowMs = Date.now()
+      const isLate = selected.due_at ? nowMs > new Date(selected.due_at).getTime() : false
 
       if (isLate && selected.allow_late === false) {
         throw new Error('Maaf, tenggat pengumpulan tugas ini sudah ditutup oleh Guru.')
@@ -277,7 +240,7 @@ export default function AssignmentsPage({
 
       const f = new FormData(e.currentTarget)
       const note = String(f.get('note') || '').trim()
-      const existingSub = typedSubmissions.find((s) => s.assignment_id === selected.id)
+      const existingSub = submissions.find((s) => s.assignment_id === selected.id)
 
       if (activeSubmitTab === 'file') {
         const rawFile = f.get('file') as File
@@ -286,7 +249,6 @@ export default function AssignmentsPage({
         }
 
         let finalFile = rawFile
-
         if (isCompressibleImage(rawFile)) {
           const beforeKb = Math.round(rawFile.size / 1024)
           setStatusNote(`Mengompres foto (${beforeKb} KB)...`)
@@ -306,57 +268,30 @@ export default function AssignmentsPage({
         await submitWork({
           assignment: selected,
           studentId: profile.id,
+          submissionType: 'file',
           file: finalFile,
+          existingFilePath: existingSub?.file_path,
+          existingSubmissionId: existingSub?.id,
+          isLate,
           note,
         })
-
-        // Tandai tipe pengumpulan & status keterlambatan
-        await supabase
-          .from('submissions')
-          .update({
-            submission_type: 'file',
-            submission_url: null,
-            submission_text: null,
-            is_late: isLate,
-          })
-          .eq('assignment_id', selected.id)
-          .eq('student_id', profile.id)
       } else if (activeSubmitTab === 'link') {
         const url = String(f.get('submission_url') || '').trim()
-        if (!url) {
-          throw new Error('Silakan masukkan tautan proyek Anda.')
+        if (!url || !isSafeHttpUrl(url)) {
+          throw new Error('Masukkan tautan proyek yang valid (diawali http:// atau https://).')
         }
         setStatusNote('Menyimpan tautan proyek...')
 
-        // Hapus berkas lama di storage jika sebelumnya santri pernah mengunggah file
-        if (existingSub?.file_path) {
-          await supabase.storage.from('submissions').remove([existingSub.file_path]).catch(() => {})
-        }
-
-        const payload = {
-          assignment_id: selected.id,
-          student_id: profile.id,
-          file_path: '',
-          file_name: url,
-          note: note || null,
-          submission_type: 'link',
-          submission_url: url,
-          submission_text: null,
-          is_late: isLate,
-          status: 'submitted',
-          submitted_at: nowIso,
-        }
-
-        if (existingSub) {
-          const { error: updErr } = await supabase
-            .from('submissions')
-            .update(payload)
-            .eq('id', existingSub.id)
-          if (updErr) throw updErr
-        } else {
-          const { error: insErr } = await supabase.from('submissions').insert(payload)
-          if (insErr) throw insErr
-        }
+        await submitWork({
+          assignment: selected,
+          studentId: profile.id,
+          submissionType: 'link',
+          submissionUrl: url,
+          existingFilePath: existingSub?.file_path,
+          existingSubmissionId: existingSub?.id,
+          isLate,
+          note,
+        })
       } else {
         const codeText = String(f.get('submission_text') || '').trim()
         if (!codeText) {
@@ -364,41 +299,23 @@ export default function AssignmentsPage({
         }
         setStatusNote('Menyimpan jawaban kode/teks...')
 
-        if (existingSub?.file_path) {
-          await supabase.storage.from('submissions').remove([existingSub.file_path]).catch(() => {})
-        }
-
-        const lineCount = codeText.split(/\r?\n/).length
-        const payload = {
-          assignment_id: selected.id,
-          student_id: profile.id,
-          file_path: '',
-          file_name: `Jawaban Teks/Kode (${lineCount} baris)`,
-          note: note || null,
-          submission_type: 'code',
-          submission_url: null,
-          submission_text: codeText,
-          is_late: isLate,
-          status: 'submitted',
-          submitted_at: nowIso,
-        }
-
-        if (existingSub) {
-          const { error: updErr } = await supabase
-            .from('submissions')
-            .update(payload)
-            .eq('id', existingSub.id)
-          if (updErr) throw updErr
-        } else {
-          const { error: insErr } = await supabase.from('submissions').insert(payload)
-          if (insErr) throw insErr
-        }
+        await submitWork({
+          assignment: selected,
+          studentId: profile.id,
+          submissionType: 'code',
+          submissionText: codeText,
+          existingFilePath: existingSub?.file_path,
+          existingSubmissionId: existingSub?.id,
+          isLate,
+          note,
+        })
       }
 
       setSelected(null)
+      toastSuccess('Tugas berhasil dikumpulkan!')
       reload()
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal mengumpulkan tugas.')
+      toastError(err instanceof Error ? err.message : 'Gagal mengumpulkan tugas.')
     } finally {
       setBusy(false)
       setStatusNote('')
@@ -418,19 +335,26 @@ export default function AssignmentsPage({
         }
         action={
           profile.role === 'teacher' ? (
-            <button className="primary" onClick={() => setOpen(true)}>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                setSelectedClassIds(classes.length === 1 ? [classes[0].id] : [])
+                setOpen(true)
+              }}
+            >
               + Buat tugas
             </button>
           ) : undefined
         }
       />
 
-      {items.length === 0 ? (
+      {assignments.length === 0 ? (
         <Empty text="Belum ada tugas." />
       ) : (
         <div className="list">
-          {items.map((a) => {
-            const own = typedSubmissions.find((s) => s.assignment_id === a.id)
+          {assignments.map((a) => {
+            const own = submissions.find((s) => s.assignment_id === a.id)
             const isPastDue = a.due_at ? nowMs > new Date(a.due_at).getTime() : false
             const isLocked = isPastDue && a.allow_late === false
             const ownLate =
@@ -488,6 +412,7 @@ export default function AssignmentsPage({
                           : 'belum dikumpulkan'}
                       </span>
                       <button
+                        type="button"
                         disabled={isLocked}
                         onClick={() => openSubmitModal(a)}
                       >
@@ -495,7 +420,11 @@ export default function AssignmentsPage({
                       </button>
                     </>
                   ) : (
-                    <button className="danger" onClick={() => handleDelete(a)}>
+                    <button
+                      type="button"
+                      className="danger"
+                      onClick={() => setDeleteTarget(a)}
+                    >
                       Hapus
                     </button>
                   )}
@@ -510,18 +439,14 @@ export default function AssignmentsPage({
         <Modal title="Buat tugas" onClose={() => !busy && setOpen(false)}>
           <form onSubmit={save}>
             <Field label="Judul">
-              <input name="title" required />
+              <input name="title" placeholder="Contoh: Praktik Algoritma Dasar" required />
             </Field>
-            <Field label="Kelas penerima">
-              <select name="classes" multiple required size={5}>
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-              <small>Tahan Ctrl untuk memilih beberapa kelas.</small>
-            </Field>
+            <ClassSelector
+              label="Kelas penerima"
+              classes={classes}
+              selectedIds={selectedClassIds}
+              onChange={setSelectedClassIds}
+            />
             <Field label="Jenis Jawaban Santri">
               <select name="submission_mode" defaultValue="file">
                 <option value="file">📎 Unggah Berkas (PDF / Foto / Dokumen — maks. 2 MB)</option>
@@ -531,7 +456,7 @@ export default function AssignmentsPage({
               </select>
             </Field>
             <Field label="Instruksi">
-              <textarea name="description" required />
+              <textarea name="description" placeholder="Jelaskan langkah pengerjaan tugas..." required />
             </Field>
             <Field label="Lampiran Soal / LKPD PDF (Opsional, maks. 10 MB)">
               <input name="file" type="file" accept="application/pdf,.pdf" />
@@ -630,12 +555,11 @@ export default function AssignmentsPage({
                   type="url"
                   placeholder="https://..."
                   defaultValue={
-                    typedSubmissions.find((s) => s.assignment_id === selected.id)
-                      ?.submission_url || ''
+                    submissions.find((s) => s.assignment_id === selected.id)?.submission_url || ''
                   }
                   required
                 />
-                <small>Pastikan tautan sudah diatur agar dapat diakses oleh Guru.</small>
+                <small>Pastikan tautan diawali https:// dan sudah diatur agar dapat diakses Guru.</small>
               </Field>
             )}
 
@@ -647,8 +571,7 @@ export default function AssignmentsPage({
                   style={{ fontFamily: 'monospace', fontSize: '0.88rem' }}
                   placeholder="Tempelkan kode program (Python / HTML / C++) atau tulis jawaban Anda di sini..."
                   defaultValue={
-                    typedSubmissions.find((s) => s.assignment_id === selected.id)
-                      ?.submission_text || ''
+                    submissions.find((s) => s.assignment_id === selected.id)?.submission_text || ''
                   }
                   required
                 />
@@ -656,7 +579,7 @@ export default function AssignmentsPage({
             )}
 
             <Field label="Catatan untuk Guru (Opsional)">
-              <textarea name="note" />
+              <textarea name="note" placeholder="Catatan singkat untuk guru..." />
             </Field>
 
             {statusNote && (
@@ -677,6 +600,16 @@ export default function AssignmentsPage({
           </a>
         </Modal>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Hapus Tugas"
+        message={`Hapus permanen tugas "${deleteTarget?.title || ''}" beserta seluruh pengumpulannya?`}
+        confirmText="Hapus"
+        danger
+        onConfirm={confirmDeleteAssignment}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </>
   )
 }

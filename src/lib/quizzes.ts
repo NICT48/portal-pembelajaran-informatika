@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { downloadCsvFile } from './format'
 
 export interface Quiz {
   id: string
@@ -19,6 +20,14 @@ export interface QuizQuestion {
   question_text: string
   options: string[]
   correct_index: number
+  order_index: number
+}
+
+export interface StudentQuizQuestion {
+  id: string
+  quiz_id: string
+  question_text: string
+  options: string[]
   order_index: number
 }
 
@@ -56,6 +65,36 @@ function toReadableError(err: unknown, fallback: string): Error {
   return new Error(fallback)
 }
 
+function isMissingRpcError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false
+  return (
+    err.code === 'PGRST202' ||
+    err.code === '42883' ||
+    /could not find the function|does not exist/i.test(err.message || '')
+  )
+}
+
+function mapStudentQuestions(rows: Array<Record<string, unknown>>): StudentQuizQuestion[] {
+  return rows.map((row) => ({
+    id: String(row.id),
+    quiz_id: String(row.quiz_id),
+    question_text: String(row.question_text ?? ''),
+    options: Array.isArray(row.options) ? row.options.map(String) : [],
+    order_index: Number(row.order_index ?? 0),
+  }))
+}
+
+function mapQuizQuestions(rows: Array<Record<string, unknown>>): QuizQuestion[] {
+  return rows.map((row) => ({
+    id: String(row.id),
+    quiz_id: String(row.quiz_id),
+    question_text: String(row.question_text ?? ''),
+    options: Array.isArray(row.options) ? row.options.map(String) : [],
+    correct_index: Number(row.correct_index ?? 0),
+    order_index: Number(row.order_index ?? 0),
+  }))
+}
+
 export async function listQuizzes(): Promise<Quiz[]> {
   const { data, error } = await supabase
     .from('quizzes')
@@ -72,10 +111,38 @@ export async function listQuizQuestions(quizId: string): Promise<QuizQuestion[]>
     .eq('quiz_id', quizId)
     .order('order_index', { ascending: true })
   if (error) throw toReadableError(error, 'Gagal memuat soal kuis.')
-  return ((data || []) as Array<QuizQuestion & { options: unknown }>).map((row) => ({
-    ...row,
-    options: Array.isArray(row.options) ? row.options.map(String) : [],
-  }))
+  return mapQuizQuestions((data || []) as Array<Record<string, unknown>>)
+}
+
+export async function listQuizQuestionsForStudent(quizId: string): Promise<StudentQuizQuestion[]> {
+  const rpcRes = await supabase.rpc('get_quiz_questions_for_student', { p_quiz_id: quizId })
+  if (!rpcRes.error) {
+    return mapStudentQuestions((rpcRes.data || []) as Array<Record<string, unknown>>)
+  }
+  if (!isMissingRpcError(rpcRes.error)) {
+    throw toReadableError(rpcRes.error, 'Gagal memuat soal kuis.')
+  }
+
+  // Fallback jika migrasi 05 belum dijalankan di Supabase
+  const { data, error } = await supabase
+    .from('quiz_questions')
+    .select('id, quiz_id, question_text, options, order_index')
+    .eq('quiz_id', quizId)
+    .order('order_index', { ascending: true })
+  if (error) throw toReadableError(error, 'Gagal memuat soal kuis.')
+  return mapStudentQuestions((data || []) as Array<Record<string, unknown>>)
+}
+
+export async function listQuizReviewForStudent(quizId: string): Promise<QuizQuestion[]> {
+  const rpcRes = await supabase.rpc('get_quiz_review_for_student', { p_quiz_id: quizId })
+  if (!rpcRes.error) {
+    return mapQuizQuestions((rpcRes.data || []) as Array<Record<string, unknown>>)
+  }
+  if (!isMissingRpcError(rpcRes.error)) {
+    throw toReadableError(rpcRes.error, 'Gagal memuat pembahasan soal kuis.')
+  }
+
+  return listQuizQuestions(quizId)
 }
 
 export async function listQuizAttempts(quizId?: string): Promise<QuizAttempt[]> {
@@ -188,23 +255,63 @@ export async function submitQuizAttempt(input: {
   quiz_id: string
   student_id: string
   answers: Record<string, number>
-  score: number
-  correct_count: number
-  total_questions: number
-}) {
-  const { error } = await supabase.from('quiz_attempts').upsert(
-    {
+}): Promise<QuizAttempt> {
+  const rpcRes = await supabase.rpc('submit_quiz_attempt', {
+    p_quiz_id: input.quiz_id,
+    p_answers: input.answers,
+  })
+
+  if (!rpcRes.error && rpcRes.data) {
+    return rpcRes.data as QuizAttempt
+  }
+
+  if (rpcRes.error && !isMissingRpcError(rpcRes.error)) {
+    throw toReadableError(rpcRes.error, 'Gagal mengirim jawaban kuis.')
+  }
+
+  // Fallback jika migrasi 05 belum dijalankan di Supabase
+  const questions = await listQuizQuestions(input.quiz_id)
+  let correctCount = 0
+  for (const q of questions) {
+    if (input.answers[q.id] === q.correct_index) {
+      correctCount += 1
+    }
+  }
+  const total = questions.length
+  const score = total > 0 ? Math.round((correctCount / total) * 100) : 0
+  const submittedAt = new Date().toISOString()
+
+  const { data, error } = await supabase
+    .from('quiz_attempts')
+    .upsert(
+      {
+        quiz_id: input.quiz_id,
+        student_id: input.student_id,
+        answers: input.answers,
+        score,
+        correct_count: correctCount,
+        total_questions: total,
+        submitted_at: submittedAt,
+      },
+      { onConflict: 'quiz_id,student_id' }
+    )
+    .select('*')
+    .single()
+
+  if (error) throw toReadableError(error, 'Gagal mengirim jawaban kuis.')
+
+  return (
+    (data as QuizAttempt | null) || {
+      id: 'latest',
       quiz_id: input.quiz_id,
       student_id: input.student_id,
       answers: input.answers,
-      score: input.score,
-      correct_count: input.correct_count,
-      total_questions: input.total_questions,
-      submitted_at: new Date().toISOString(),
-    },
-    { onConflict: 'quiz_id,student_id' }
+      score,
+      correct_count: correctCount,
+      total_questions: total,
+      submitted_at: submittedAt,
+    }
   )
-  if (error) throw toReadableError(error, 'Gagal mengirim jawaban kuis.')
 }
 
 function parseCsvLine(line: string, delimiter: string): string[] {
@@ -283,19 +390,9 @@ export function parseQuestionsCsv(rawText: string): DraftQuestion[] {
   return parsed
 }
 
-function escapeCsvCell(cell: string): string {
-  const needsQuotes =
-    cell.includes('"') ||
-    cell.includes(',') ||
-    cell.includes('\r') ||
-    cell.includes('\n')
-  if (!needsQuotes) return cell
-  return `"${cell.replace(/"/g, '""')}"`
-}
-
 export function downloadQuizTemplateCsv() {
+  const headers = ['Pertanyaan', 'Opsi A', 'Opsi B', 'Opsi C', 'Opsi D', 'Kunci (A/B/C/D)']
   const sampleRows = [
-    ['Pertanyaan', 'Opsi A', 'Opsi B', 'Opsi C', 'Opsi D', 'Kunci (A/B/C/D)'],
     [
       'Perangkat keras komputer yang berfungsi sebagai otak pemrosesan data adalah...',
       'RAM',
@@ -314,20 +411,5 @@ export function downloadQuizTemplateCsv() {
     ],
   ]
 
-  const bom = String.fromCharCode(0xfeff)
-  const csv =
-    bom +
-    sampleRows
-      .map((r) => r.map((cell) => escapeCsvCell(cell)).join(','))
-      .join('\r\n')
-
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'template-soal-kuis-informatika.csv'
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
+  downloadCsvFile('template-soal-kuis-informatika.csv', headers, sampleRows)
 }

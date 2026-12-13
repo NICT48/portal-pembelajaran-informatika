@@ -11,11 +11,12 @@ import {
 } from './lib/api'
 import { getMyReadingProgress, type ReadingProgress } from './lib/readingProgress'
 import type { Assignment, ClassRoom, Material, Profile, Submission } from './lib/types'
-import AuthPage from './pages/AuthPage'
+import AuthPage, { EXPECTED_ROLE_KEY } from './pages/AuthPage'
 import Shell from './components/Shell'
 import Dashboard from './pages/Dashboard'
 import { Field, Loader, Modal, Notice } from './components/UI'
-import { ToastProvider, useToast } from './components/Toast'
+import { ToastProvider } from './components/Toast'
+import { useToast } from './components/toastContext'
 
 // Code Splitting: halaman berat hanya diunduh saat menu dibuka
 const UsersPage = lazy(() => import('./pages/UsersPage'))
@@ -33,6 +34,7 @@ function PortalApp() {
   const [page, setPage] = useState('Beranda')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [authError, setAuthError] = useState('')
   const [classes, setClasses] = useState<ClassRoom[]>([])
   const [students, setStudents] = useState<Profile[]>([])
   const [materials, setMaterials] = useState<Material[]>([])
@@ -130,15 +132,37 @@ function PortalApp() {
     setLoading(true)
     setError('')
     try {
+      let expectedRole: string | null = null
+      try {
+        expectedRole = sessionStorage.getItem(EXPECTED_ROLE_KEY)
+        sessionStorage.removeItem(EXPECTED_ROLE_KEY)
+      } catch {
+        // Abaikan
+      }
+
       const p = await getProfile(session.user.id)
+
+      if (expectedRole && p.role !== expectedRole) {
+        await supabase.auth.signOut()
+        setAuthError('Jenis akun tidak sesuai dengan tab yang dipilih.')
+        setSession(null)
+        setProfile(null)
+        return
+      }
+
       if (p.status !== 'active') {
         await supabase.auth.signOut()
-        throw new Error(
+        setAuthError(
           p.status === 'pending'
             ? 'Akun menunggu persetujuan Guru.'
             : 'Akun dinonaktifkan. Hubungi Guru.'
         )
+        setSession(null)
+        setProfile(null)
+        return
       }
+
+      setAuthError('')
       setProfile(p)
 
       if (p.role === 'teacher') {
@@ -180,7 +204,7 @@ function PortalApp() {
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session)
-      setLoading(false)
+      if (!data.session) setLoading(false)
     })
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s)
@@ -213,9 +237,12 @@ function PortalApp() {
       ).length
       return badges
     }
-    badges.Materi = materials.filter(
-      (m) => readingProgress.find((rp) => rp.material_id === m.id)?.status !== 'completed'
-    ).length
+
+    const completedIds = new Set(
+      readingProgress.filter((rp) => rp.status === 'completed').map((rp) => rp.material_id)
+    )
+    badges.Materi = materials.filter((m) => !completedIds.has(m.id)).length
+
     const submittedIds = new Set(submissions.map((sub) => sub.assignment_id))
     badges['Tugas Saya'] = assignments.filter((a) => !submittedIds.has(a.id)).length
     return badges
@@ -224,8 +251,8 @@ function PortalApp() {
   async function handleUpdateRecoveredPassword(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (savingPassword) return
-    if (newPassword.trim().length < 6) {
-      toastError('Kata sandi baru minimal 6 karakter.')
+    if (newPassword.trim().length < 8) {
+      toastError('Kata sandi baru minimal 8 karakter.')
       return
     }
     setSavingPassword(true)
@@ -244,13 +271,28 @@ function PortalApp() {
     }
   }
 
+  if (!session && !loading) {
+    return (
+      <AuthPage
+        initialError={authError}
+        onClearInitialError={() => setAuthError('')}
+      />
+    )
+  }
   if (loading && !profile) return <Loader />
-  if (!session) return <AuthPage />
+  if (!session) {
+    return (
+      <AuthPage
+        initialError={authError}
+        onClearInitialError={() => setAuthError('')}
+      />
+    )
+  }
   if (error && !profile) {
     return (
       <main className="fatal">
         <Notice text={error} />
-        <button className="primary" onClick={() => supabase.auth.signOut()}>
+        <button type="button" className="primary" onClick={() => supabase.auth.signOut()}>
           Kembali ke login
         </button>
       </main>
@@ -336,12 +378,15 @@ function PortalApp() {
       <Suspense fallback={<Loader />}>{content}</Suspense>
 
       {recoveryOpen && (
-        <Modal title="Buat Kata Sandi Baru" onClose={() => !savingPassword && setRecoveryOpen(false)}>
+        <Modal
+          title="Buat Kata Sandi Baru"
+          onClose={() => !savingPassword && setRecoveryOpen(false)}
+        >
           <form onSubmit={handleUpdateRecoveredPassword}>
-            <Field label="Kata Sandi Baru (minimal 6 karakter)">
+            <Field label="Kata Sandi Baru (minimal 8 karakter)">
               <input
                 type="password"
-                minLength={6}
+                minLength={8}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="Masukkan kata sandi baru..."

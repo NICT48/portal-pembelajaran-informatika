@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Document, Page, pdfjs } from 'react-pdf'
 import { saveReadingProgress, type ReadingProgress } from '../lib/readingProgress'
 
@@ -35,6 +35,12 @@ export default function MaterialPdfReader({
 
   const containerRef = useRef<HTMLElement | null>(null)
   const lastSavedPage = useRef(initialProgress?.current_page || 0)
+  const savingRef = useRef(false)
+  const onProgressChangedRef = useRef(onProgressChanged)
+
+  useEffect(() => {
+    onProgressChangedRef.current = onProgressChanged
+  }, [onProgressChanged])
 
   // Memoize opsi PDF.js agar tidak memuat ulang dokumen saat state berubah
   // dan mengaktifkan streaming bertahap (range request) untuk file besar
@@ -80,28 +86,35 @@ export default function MaterialPdfReader({
     return () => window.clearTimeout(slowTimer)
   }, [totalPages, url])
 
-  async function persist(nextPage = page, forceComplete = false) {
-    if (!totalPages || saving) return
-    if (!forceComplete && nextPage <= lastSavedPage.current) return
-    setSaving(true)
-    setMessage('')
-    try {
-      const result = await saveReadingProgress(materialId, nextPage, totalPages, forceComplete)
-      lastSavedPage.current = Math.max(lastSavedPage.current, result.current_page)
-      onProgressChanged(result)
-      if (result.status === 'completed') setMessage('✓ Materi ditandai selesai dibaca.')
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Progres gagal disimpan.')
-    } finally {
-      setSaving(false)
-    }
-  }
+  const persist = useCallback(
+    async (nextPage: number, forceComplete = false) => {
+      if (!totalPages || savingRef.current) return
+      if (!forceComplete && nextPage <= lastSavedPage.current) return
+      savingRef.current = true
+      setSaving(true)
+      setMessage('')
+      try {
+        const result = await saveReadingProgress(materialId, nextPage, totalPages, forceComplete)
+        lastSavedPage.current = Math.max(lastSavedPage.current, result.current_page)
+        onProgressChangedRef.current(result)
+        if (result.status === 'completed') setMessage('✓ Materi ditandai selesai dibaca.')
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : 'Progres gagal disimpan.')
+      } finally {
+        savingRef.current = false
+        setSaving(false)
+      }
+    },
+    [materialId, totalPages]
+  )
 
   useEffect(() => {
     if (!totalPages) return
-    const timer = window.setTimeout(() => persist(page), 1200)
+    const timer = window.setTimeout(() => {
+      void persist(page)
+    }, 1200)
     return () => window.clearTimeout(timer)
-  }, [page, totalPages])
+  }, [page, totalPages, persist])
 
   async function nextPage() {
     const next = Math.min(totalPages, page + 1)
@@ -118,14 +131,30 @@ export default function MaterialPdfReader({
         <header className="reader-header">
           <div>
             <b>{title}</b>
-            <small>Halaman {page} dari {totalPages || '...'}</small>
+            <small>
+              Halaman {page} dari {totalPages || '...'}
+            </small>
           </div>
           <div className="reader-actions">
-            <button onClick={() => setZoom(value => Math.max(0.7, Number((value - 0.1).toFixed(1))))}>−</button>
+            <button
+              type="button"
+              onClick={() => setZoom((value) => Math.max(0.7, Number((value - 0.1).toFixed(1))))}
+            >
+              −
+            </button>
             <span>{Math.round(zoom * 100)}%</span>
-            <button onClick={() => setZoom(value => Math.min(1.6, Number((value + 0.1).toFixed(1))))}>+</button>
-            <a href={url} target="_blank" rel="noreferrer">Tab baru</a>
-            <button onClick={onClose} aria-label="Tutup">×</button>
+            <button
+              type="button"
+              onClick={() => setZoom((value) => Math.min(1.6, Number((value + 0.1).toFixed(1))))}
+            >
+              +
+            </button>
+            <a href={url} target="_blank" rel="noreferrer">
+              Tab baru
+            </a>
+            <button type="button" onClick={onClose} aria-label="Tutup">
+              ×
+            </button>
           </div>
         </header>
 
@@ -208,19 +237,26 @@ export default function MaterialPdfReader({
         </main>
 
         <footer className="reader-footer">
-          <button disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => setPage((value) => Math.max(1, value - 1))}
+          >
             ← Sebelumnya
           </button>
           <div className="reader-progress-bar">
             <span style={{ width: totalPages ? `${(page / totalPages) * 100}%` : '0%' }} />
           </div>
           {page < totalPages ? (
-            <button onClick={nextPage}>Berikutnya →</button>
+            <button type="button" onClick={nextPage}>
+              Berikutnya →
+            </button>
           ) : (
             <button
+              type="button"
               className="complete-button"
               disabled={saving || !totalPages}
-              onClick={() => persist(page, true)}
+              onClick={() => void persist(page, true)}
             >
               {saving ? 'Menyimpan...' : '✓ Tandai selesai membaca'}
             </button>

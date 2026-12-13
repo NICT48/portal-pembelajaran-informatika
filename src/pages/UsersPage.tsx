@@ -3,6 +3,19 @@ import type { ClassRoom, Profile } from '../lib/types'
 import { updateStudent } from '../lib/api'
 import { supabase } from '../lib/supabase'
 import { Empty, Field, Modal, PageHead } from '../components/UI'
+import { ConfirmDialog } from '../components/Toast'
+import { useToast } from '../components/toastContext'
+
+function generateStrongStudentPassword(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'
+  const buf = new Uint32Array(10)
+  crypto.getRandomValues(buf)
+  let out = ''
+  for (let i = 0; i < buf.length; i++) {
+    out += chars[buf[i] % chars.length]
+  }
+  return out
+}
 
 export default function UsersPage({
   students,
@@ -13,6 +26,7 @@ export default function UsersPage({
   classes: ClassRoom[]
   reload: () => void
 }) {
+  const { toastSuccess, toastError } = useToast()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -20,6 +34,14 @@ export default function UsersPage({
   const [bulkBusy, setBulkBusy] = useState(false)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [bulkClassId, setBulkClassId] = useState('')
+
+  const [confirmState, setConfirmState] = useState<{
+    title: string
+    message: string
+    confirmText?: string
+    danger?: boolean
+    onConfirm: () => void
+  } | null>(null)
 
   // State modal ubah nama santri
   const [editingStudent, setEditingStudent] = useState<Profile | null>(null)
@@ -66,65 +88,72 @@ export default function UsersPage({
     )
   }
 
-  async function handleBulkStatus(targetStatus: 'active' | 'inactive') {
+  function handleBulkStatus(targetStatus: 'active' | 'inactive') {
     if (bulkBusy || selectedIds.length === 0) return
     const label = targetStatus === 'active' ? 'mengaktifkan' : 'menonaktifkan'
-    if (!confirm(`Yakin ingin ${label} ${selectedIds.length} akun santri terpilih sekaligus?`)) {
-      return
-    }
-
-    setBulkBusy(true)
-    try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ status: targetStatus })
-        .in('id', selectedIds)
-      if (error) throw error
-      setSelectedIds([])
-      reload()
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal memperbarui status massal.')
-    } finally {
-      setBulkBusy(false)
-    }
+    setConfirmState({
+      title: targetStatus === 'active' ? 'Aktifkan Akun Massal' : 'Nonaktifkan Akun Massal',
+      message: `Yakin ingin ${label} ${selectedIds.length} akun santri terpilih sekaligus?`,
+      confirmText: targetStatus === 'active' ? 'Aktifkan' : 'Nonaktifkan',
+      danger: targetStatus === 'inactive',
+      onConfirm: async () => {
+        setConfirmState(null)
+        setBulkBusy(true)
+        try {
+          const { error } = await supabase
+            .from('profiles')
+            .update({ status: targetStatus })
+            .in('id', selectedIds)
+          if (error) throw error
+          toastSuccess(`${selectedIds.length} akun santri berhasil diperbarui.`)
+          setSelectedIds([])
+          reload()
+        } catch (err) {
+          toastError(err instanceof Error ? err.message : 'Gagal memperbarui status massal.')
+        } finally {
+          setBulkBusy(false)
+        }
+      },
+    })
   }
 
-  async function handleBulkMoveClass() {
+  function handleBulkMoveClass() {
     if (bulkBusy || selectedIds.length === 0) return
-    const targetClass = bulkClassId === '__none__' ? null : bulkClassId
     if (!bulkClassId) {
-      alert('Pilih kelas tujuan terlebih dahulu pada menu pindah kelas massal.')
+      toastError('Pilih kelas tujuan terlebih dahulu pada menu pindah kelas massal.')
       return
     }
 
+    const targetClass = bulkClassId === '__none__' ? null : bulkClassId
     const className =
       bulkClassId === '__none__'
         ? 'Belum ditentukan'
         : classes.find((c) => c.id === bulkClassId)?.name || 'kelas terpilih'
 
-    if (
-      !confirm(
-        `Pindahkan ${selectedIds.length} santri terpilih ke kelas "${className}"?`
-      )
-    ) {
-      return
-    }
-
-    setBulkBusy(true)
-    try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ class_id: targetClass })
-        .in('id', selectedIds)
-      if (error) throw error
-      setSelectedIds([])
-      setBulkClassId('')
-      reload()
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal memindahkan kelas secara massal.')
-    } finally {
-      setBulkBusy(false)
-    }
+    setConfirmState({
+      title: 'Pindahkan Kelas Massal',
+      message: `Pindahkan ${selectedIds.length} santri terpilih ke kelas "${className}"?`,
+      confirmText: 'Pindahkan',
+      onConfirm: async () => {
+        setConfirmState(null)
+        setBulkBusy(true)
+        try {
+          const { error } = await supabase
+            .from('profiles')
+            .update({ class_id: targetClass })
+            .in('id', selectedIds)
+          if (error) throw error
+          toastSuccess(`${selectedIds.length} santri berhasil dipindahkan ke ${className}.`)
+          setSelectedIds([])
+          setBulkClassId('')
+          reload()
+        } catch (err) {
+          toastError(err instanceof Error ? err.message : 'Gagal memindahkan kelas secara massal.')
+        } finally {
+          setBulkBusy(false)
+        }
+      },
+    })
   }
 
   function openResetPasswordModal(s: Profile) {
@@ -135,8 +164,7 @@ export default function UsersPage({
   }
 
   function generateRandomPassword() {
-    const num = Math.floor(1000 + Math.random() * 9000)
-    setNewStudentPassword(`santri${num}`)
+    setNewStudentPassword(generateStrongStudentPassword())
     setShowPassword(true)
   }
 
@@ -144,9 +172,9 @@ export default function UsersPage({
     if (!newStudentPassword.trim()) return
     try {
       await navigator.clipboard.writeText(newStudentPassword.trim())
-      alert('Kata sandi disalin ke clipboard!')
+      toastSuccess('Kata sandi disalin ke clipboard.')
     } catch {
-      // Abaikan jika browser membatasi clipboard otomatis
+      toastError('Browser membatasi akses clipboard.')
     }
   }
 
@@ -155,8 +183,8 @@ export default function UsersPage({
     if (!resettingStudent || savingPassword) return
 
     const trimmed = newStudentPassword.trim()
-    if (trimmed.length < 6) {
-      setResetError('Kata sandi baru minimal harus 6 karakter.')
+    if (trimmed.length < 8) {
+      setResetError('Kata sandi baru minimal harus 8 karakter.')
       return
     }
 
@@ -173,9 +201,7 @@ export default function UsersPage({
       const targetEmail = resettingStudent.email
       setResettingStudent(null)
       setNewStudentPassword('')
-      alert(
-        `Kata sandi santri "${targetName}" (${targetEmail}) berhasil diubah.\n\nKata sandi baru: ${trimmed}\nSantri dapat langsung login menggunakan kata sandi baru tersebut.`
-      )
+      toastSuccess(`Kata sandi "${targetName}" (${targetEmail}) berhasil diubah.`)
     } catch (err) {
       setResetError(
         err instanceof Error
@@ -192,9 +218,10 @@ export default function UsersPage({
     setBusyId(s.id)
     try {
       await updateStudent(s.id, { [key]: value } as Partial<Profile>)
+      toastSuccess(`Data "${s.full_name}" diperbarui.`)
       reload()
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal memperbarui data santri.')
+      toastError(err instanceof Error ? err.message : 'Gagal memperbarui data santri.')
     } finally {
       setBusyId(null)
     }
@@ -225,6 +252,7 @@ export default function UsersPage({
       })
       if (error) throw error
       setEditingStudent(null)
+      toastSuccess(`Nama santri diperbarui menjadi "${trimmed}".`)
       reload()
     } catch (err) {
       setEditError(
@@ -237,30 +265,35 @@ export default function UsersPage({
     }
   }
 
-  async function handleDeleteStudent(s: Profile) {
+  function handleDeleteStudent(s: Profile) {
     if (busyId) return
-    const ok = confirm(
-      `Hapus permanen akun santri "${s.full_name}" (${s.email})?\n\nSeluruh riwayat pengumpulan tugas dan progres membaca santri ini juga akan dihapus.`
-    )
-    if (!ok) return
-
-    setBusyId(s.id)
-    try {
-      const { error } = await supabase.rpc('teacher_delete_student', {
-        p_student_id: s.id,
-      })
-      if (error) throw error
-      setSelectedIds((prev) => prev.filter((id) => id !== s.id))
-      reload()
-    } catch (err) {
-      alert(
-        err instanceof Error
-          ? err.message
-          : 'Gagal menghapus akun santri. Pastikan skrip SQL sudah dijalankan di Supabase.'
-      )
-    } finally {
-      setBusyId(null)
-    }
+    setConfirmState({
+      title: 'Hapus Akun Santri Permanen',
+      message: `Hapus permanen akun santri "${s.full_name}" (${s.email})?\n\nSeluruh riwayat pengumpulan tugas dan progres membaca santri ini juga akan dihapus.`,
+      confirmText: 'Hapus Permanen',
+      danger: true,
+      onConfirm: async () => {
+        setConfirmState(null)
+        setBusyId(s.id)
+        try {
+          const { error } = await supabase.rpc('teacher_delete_student', {
+            p_student_id: s.id,
+          })
+          if (error) throw error
+          setSelectedIds((prev) => prev.filter((id) => id !== s.id))
+          toastSuccess(`Akun "${s.full_name}" berhasil dihapus.`)
+          reload()
+        } catch (err) {
+          toastError(
+            err instanceof Error
+              ? err.message
+              : 'Gagal menghapus akun santri. Pastikan skrip SQL sudah dijalankan di Supabase.'
+          )
+        } finally {
+          setBusyId(null)
+        }
+      },
+    })
   }
 
   return (
@@ -506,14 +539,14 @@ export default function UsersPage({
             <Field label="Email Login">
               <input value={resettingStudent.email} disabled />
             </Field>
-            <Field label="Kata Sandi Baru (minimal 6 karakter)">
+            <Field label="Kata Sandi Baru (minimal 8 karakter)">
               <div style={{ display: 'flex', gap: '6px' }}>
                 <input
                   type={showPassword ? 'text' : 'password'}
-                  minLength={6}
+                  minLength={8}
                   value={newStudentPassword}
                   onChange={(e) => setNewStudentPassword(e.target.value)}
-                  placeholder="Ketik kata sandi baru santri..."
+                  placeholder="Minimal 8 karakter..."
                   autoFocus
                   required
                 />
@@ -529,21 +562,11 @@ export default function UsersPage({
                 <button
                   type="button"
                   className="small-button"
-                  onClick={() => {
-                    setNewStudentPassword('santri123')
-                    setShowPassword(true)
-                  }}
-                >
-                  Pakai: santri123
-                </button>
-                <button
-                  type="button"
-                  className="small-button"
                   onClick={generateRandomPassword}
                 >
-                  Buat Sandi Acak
+                  Buat Sandi Acak (10 Karakter)
                 </button>
-                {newStudentPassword.trim().length >= 6 && (
+                {newStudentPassword.trim().length >= 8 && (
                   <button
                     type="button"
                     className="small-button"
@@ -563,6 +586,16 @@ export default function UsersPage({
           </form>
         </Modal>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title || ''}
+        message={confirmState?.message || ''}
+        confirmText={confirmState?.confirmText}
+        danger={confirmState?.danger}
+        onConfirm={() => confirmState?.onConfirm()}
+        onCancel={() => setConfirmState(null)}
+      />
     </>
   )
 }

@@ -1,8 +1,318 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { sortClassesByGrade } from '../lib/format'
 import { Field, Notice } from '../components/UI'
 import type { ClassRoom } from '../lib/types'
-export default function AuthPage(){const[mode,setMode]=useState<'login'|'register'>('login');const[role,setRole]=useState<'student'|'teacher'>('student');const[classes,setClasses]=useState<ClassRoom[]>([]);const[error,setError]=useState('');const[busy,setBusy]=useState(false);const[show,setShow]=useState(false);useEffect(()=>{supabase.from('classes').select('*,grade_levels(*)').eq('status','active').order('code').then(({data})=>setClasses((data||[]) as ClassRoom[]))},[])
-async function login(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setError('');const f=new FormData(e.currentTarget);const {data,error}=await supabase.auth.signInWithPassword({email:String(f.get('email')),password:String(f.get('password'))});if(error){setError(error.message);setBusy(false);return}const {data:p}=await supabase.from('profiles').select('role,status').eq('id',data.user.id).single();if(!p||p.role!==role){await supabase.auth.signOut();setError('Jenis akun tidak sesuai.');setBusy(false);return}if(p.status!=='active'){await supabase.auth.signOut();setError(p.status==='pending'?'Akun menunggu persetujuan Guru.':'Akun dinonaktifkan. Hubungi Guru.');setBusy(false);return}location.reload()}
-async function register(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setError('');const f=new FormData(e.currentTarget);if(f.get('password')!==f.get('confirm')){setError('Konfirmasi kata sandi tidak sama.');setBusy(false);return}const password=String(f.get('password'));if(password.length<8){setError('Kata sandi minimal 8 karakter.');setBusy(false);return}const {error}=await supabase.auth.signUp({email:String(f.get('email')),password,options:{data:{full_name:String(f.get('name')),class_id:String(f.get('class_id'))}}});if(error)setError(error.message);else{setMode('login');setError('Pendaftaran berhasil. Jika konfirmasi email aktif, periksa kotak masuk. Akun menunggu persetujuan Guru.')}setBusy(false)}
-return <main className="auth-page"><section className="auth-art"><div className="geometry">⌘</div><div><span className="pill">INFORMATIKA VII–XII</span><h1>Teknologi, ilmu, dan adab dalam satu ruang belajar.</h1><p>Portal materi, tugas, pengumpulan, penilaian, dan umpan balik untuk Guru serta Santri.</p></div><div className="verse">“Ya Tuhanku, tambahkanlah kepadaku ilmu.” — QS. Taha: 114</div></section><section className="auth-panel"><div className="auth-card"><div className="logo">&lt;/&gt;</div><div className="basmalah">بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيم</div><h2>Portal Pembelajaran Informatika</h2><p>Teknologi untuk ilmu yang bermanfaat</p>{error&&<Notice text={error} type={error.startsWith('Pendaftaran')?'success':'error'}/>} {mode==='login'?<><div className="tabs"><button className={role==='student'?'active':''} onClick={()=>setRole('student')}>Santri</button><button className={role==='teacher'?'active':''} onClick={()=>setRole('teacher')}>Guru</button></div><form onSubmit={login}><Field label="Email"><input name="email" type="email" defaultValue={role==='teacher'?'guru@sekolah.id':'santri@sekolah.id'} key={role+'e'} required/></Field><Field label="Kata sandi"><div className="password"><input name="password" type={show?'text':'password'} defaultValue={role==='teacher'?'Guru123!':'Santri123!'} key={role+'p'} required/><button type="button" onClick={()=>setShow(!show)}>{show?'Sembunyikan':'Lihat'}</button></div></Field><button className="primary full" disabled={busy}>{busy?'Memproses...':'Masuk ke Portal'}</button></form><button className="link full" onClick={()=>setMode('register')}>Belum punya akun? Daftar sebagai Santri</button></>:<form onSubmit={register}><Field label="Nama lengkap"><input name="name" minLength={3} required/></Field><Field label="Email"><input name="email" type="email" required/></Field><Field label="Kelas"><select name="class_id" required><option value="">Pilih kelas</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field><Field label="Kata sandi"><input name="password" type="password" minLength={8} required/></Field><Field label="Konfirmasi kata sandi"><input name="confirm" type="password" minLength={8} required/></Field><button className="primary full" disabled={busy}>{busy?'Memproses...':'Daftar akun'}</button></form>} {mode==='register'&&<button className="link full" onClick={()=>setMode('login')}>Kembali ke halaman masuk</button>}</div></section></main>}
+
+export const EXPECTED_ROLE_KEY = 'portal_expected_role'
+
+export default function AuthPage({
+  initialError = '',
+  onClearInitialError,
+}: {
+  initialError?: string
+  onClearInitialError?: () => void
+}) {
+  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [role, setRole] = useState<'student' | 'teacher'>('student')
+  const [classes, setClasses] = useState<ClassRoom[]>([])
+  const [error, setError] = useState('')
+  const [successMsg, setSuccessMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [show, setShow] = useState(false)
+
+  useEffect(() => {
+    supabase
+      .from('classes')
+      .select('*,grade_levels(*)')
+      .eq('status', 'active')
+      .then(({ data }) => {
+        setClasses(sortClassesByGrade((data || []) as ClassRoom[]))
+      })
+  }, [])
+
+  const activeError = error || initialError
+
+  function clearFeedback() {
+    setError('')
+    setSuccessMsg('')
+    onClearInitialError?.()
+  }
+
+  async function login(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (busy) return
+    setBusy(true)
+    clearFeedback()
+
+    const f = new FormData(e.currentTarget)
+    const email = String(f.get('email') || '').trim()
+    const password = String(f.get('password') || '')
+
+    try {
+      sessionStorage.setItem(EXPECTED_ROLE_KEY, role)
+    } catch {
+      // Abaikan jika sessionStorage dibatasi
+    }
+
+    try {
+      const { data, error: authErr } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      })
+
+      if (authErr || !data.user) {
+        try {
+          sessionStorage.removeItem(EXPECTED_ROLE_KEY)
+        } catch {
+          // Abaikan
+        }
+        setError(authErr?.message || 'Gagal masuk ke portal.')
+        return
+      }
+    } catch (err) {
+      try {
+        sessionStorage.removeItem(EXPECTED_ROLE_KEY)
+      } catch {
+        // Abaikan
+      }
+      setError(err instanceof Error ? err.message : 'Gagal masuk ke portal.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function register(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (busy) return
+    setBusy(true)
+    clearFeedback()
+
+    try {
+      const f = new FormData(e.currentTarget)
+      const fullName = String(f.get('name') || '').trim()
+      const email = String(f.get('email') || '').trim()
+      const classId = String(f.get('class_id') || '')
+      const password = String(f.get('password') || '')
+      const confirm = String(f.get('confirm') || '')
+
+      if (fullName.length < 3) {
+        setError('Nama lengkap minimal 3 karakter.')
+        return
+      }
+      if (!classId) {
+        setError('Silakan pilih kelas terlebih dahulu.')
+        return
+      }
+      if (password.length < 8) {
+        setError('Kata sandi minimal 8 karakter.')
+        return
+      }
+      if (password !== confirm) {
+        setError('Konfirmasi kata sandi tidak sama.')
+        return
+      }
+
+      const { error: signUpErr } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: fullName,
+            class_id: classId,
+          },
+        },
+      })
+
+      if (signUpErr) {
+        setError(signUpErr.message)
+      } else {
+        setMode('login')
+        setRole('student')
+        setSuccessMsg(
+          'Pendaftaran berhasil. Jika konfirmasi email aktif, periksa kotak masuk. Akun menunggu persetujuan Guru.'
+        )
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main className="auth-page">
+      <section className="auth-art" aria-label="Pengantar Portal">
+        <div className="geometry" aria-hidden="true">
+          ⌘
+        </div>
+        <div>
+          <span className="pill">INFORMATIKA VII–XII</span>
+          <p className="auth-hero-title">
+            Teknologi, ilmu, dan adab dalam satu ruang belajar.
+          </p>
+          <p>
+            Portal materi, tugas, pengumpulan, penilaian, dan umpan balik untuk Guru serta Santri.
+          </p>
+        </div>
+        <div className="verse">“Ya Tuhanku, tambahkanlah kepadaku ilmu.” — QS. Taha: 114</div>
+      </section>
+
+      <section className="auth-panel">
+        <div className="auth-card">
+          <div className="logo">
+            <img src="/logo-icon.png" alt="Logo Informatika Learning Portal" />
+          </div>
+          <div className="basmalah">بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيم</div>
+          <h1>Portal Pembelajaran Informatika</h1>
+          <p>Teknologi untuk ilmu yang bermanfaat</p>
+
+          {activeError && <Notice text={activeError} type="error" />}
+          {successMsg && <Notice text={successMsg} type="success" />}
+
+          {mode === 'login' ? (
+            <>
+              <div className="tabs" role="tablist" aria-label="Pilih peran masuk">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={role === 'student'}
+                  className={role === 'student' ? 'active' : ''}
+                  onClick={() => {
+                    setRole('student')
+                    clearFeedback()
+                  }}
+                >
+                  Santri
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={role === 'teacher'}
+                  className={role === 'teacher' ? 'active' : ''}
+                  onClick={() => {
+                    setRole('teacher')
+                    clearFeedback()
+                  }}
+                >
+                  Guru
+                </button>
+              </div>
+
+              <form onSubmit={login}>
+                <Field label="Email">
+                  <input
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder={role === 'teacher' ? 'guru@sekolah.id' : 'nama@sekolah.id'}
+                    required
+                  />
+                </Field>
+                <Field label="Kata sandi">
+                  <div className="password">
+                    <input
+                      name="password"
+                      type={show ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      placeholder="Masukkan kata sandi"
+                      required
+                    />
+                    <button type="button" onClick={() => setShow((prev) => !prev)}>
+                      {show ? 'Sembunyikan' : 'Lihat'}
+                    </button>
+                  </div>
+                </Field>
+                <button className="primary full" disabled={busy}>
+                  {busy ? 'Memproses...' : 'Masuk ke Portal'}
+                </button>
+              </form>
+
+              {role === 'student' ? (
+                <button
+                  type="button"
+                  className="link full"
+                  onClick={() => {
+                    setMode('register')
+                    clearFeedback()
+                  }}
+                >
+                  Belum punya akun? Daftar sebagai Santri
+                </button>
+              ) : (
+                <p className="auth-hint">
+                  Akun Guru diaktifkan oleh administrator sekolah.
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <form onSubmit={register}>
+                <Field label="Nama lengkap">
+                  <input
+                    name="name"
+                    type="text"
+                    minLength={3}
+                    autoComplete="name"
+                    placeholder="Contoh: Ahmad Fadli"
+                    required
+                  />
+                </Field>
+                <Field label="Email">
+                  <input
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="nama@sekolah.id"
+                    required
+                  />
+                </Field>
+                <Field label="Kelas">
+                  <select name="class_id" required defaultValue="">
+                    <option value="">Pilih kelas</option>
+                    {classes.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Kata sandi">
+                  <input
+                    name="password"
+                    type="password"
+                    minLength={8}
+                    autoComplete="new-password"
+                    placeholder="Minimal 8 karakter"
+                    required
+                  />
+                </Field>
+                <Field label="Konfirmasi kata sandi">
+                  <input
+                    name="confirm"
+                    type="password"
+                    minLength={8}
+                    autoComplete="new-password"
+                    placeholder="Ulangi kata sandi"
+                    required
+                  />
+                </Field>
+                <button className="primary full" disabled={busy}>
+                  {busy ? 'Memproses...' : 'Daftar akun'}
+                </button>
+              </form>
+              <button
+                type="button"
+                className="link full"
+                onClick={() => {
+                  setMode('login')
+                  clearFeedback()
+                }}
+              >
+                Kembali ke halaman masuk
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+    </main>
+  )
+}

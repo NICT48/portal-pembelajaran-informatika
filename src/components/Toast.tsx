@@ -1,30 +1,5 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
-
-export type ToastKind = 'success' | 'error' | 'info'
-
-export interface ToastItem {
-  id: number
-  kind: ToastKind
-  title?: string
-  message: string
-}
-
-interface ToastContextValue {
-  showToast: (message: string, kind?: ToastKind, title?: string) => void
-  toastSuccess: (message: string, title?: string) => void
-  toastError: (message: string, title?: string) => void
-  toastInfo: (message: string, title?: string) => void
-}
-
-const ToastContext = createContext<ToastContextValue | null>(null)
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { ToastContext, type ToastItem, type ToastKind } from './toastContext'
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([])
@@ -84,19 +59,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       </div>
     </ToastContext.Provider>
   )
-}
-
-export function useToast(): ToastContextValue {
-  const ctx = useContext(ToastContext)
-  if (!ctx) {
-    return {
-      showToast: (msg) => alert(msg),
-      toastSuccess: (msg) => alert(msg),
-      toastError: (msg) => alert(msg),
-      toastInfo: (msg) => alert(msg),
-    }
-  }
-  return ctx
 }
 
 // Komponen dialog konfirmasi modern pengganti window.confirm()
