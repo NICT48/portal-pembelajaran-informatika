@@ -678,3 +678,4 @@ $$;
 grant execute on function public.teacher_delete_student(uuid) to authenticated;
 
 commit;
+

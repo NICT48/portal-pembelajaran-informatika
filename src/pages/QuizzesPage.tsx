@@ -1085,3 +1085,4 @@ export default function QuizzesPage({
     </>
   )
 }
+

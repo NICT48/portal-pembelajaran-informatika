@@ -80,3 +80,4 @@ export interface Submission {
   assignments?: Assignment
   profiles?: Profile
 }
+

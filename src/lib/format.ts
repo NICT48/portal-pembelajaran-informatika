@@ -76,3 +76,4 @@ export function sortClassesByGrade(list: ClassRoom[]): ClassRoom[] {
     return classCollator.compare(a.code || a.name, b.code || b.name)
   })
 }
+

@@ -413,3 +413,4 @@ export function downloadQuizTemplateCsv() {
 
   downloadCsvFile('template-soal-kuis-informatika.csv', headers, sampleRows)
 }
+

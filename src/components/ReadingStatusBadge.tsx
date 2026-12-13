@@ -9,3 +9,4 @@ export default function ReadingStatusBadge({ progress }: { progress?: ReadingPro
   }
   return <span className="reading-badge not-started">○ Belum dibaca</span>
 }
+

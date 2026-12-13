@@ -149,3 +149,4 @@ group by m.id, m.title, mt.class_id, c.name;
 grant select on public.material_reading_summary to authenticated;
 
 commit;
+

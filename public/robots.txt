@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://portal-pembelajaran-informatika.pages.dev/sitemap.xml
+

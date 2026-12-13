@@ -67,3 +67,4 @@ export async function getClassLeaderboard(): Promise<ClassLeaderboardRow[]> {
   if (error) return []
   return (data || []) as ClassLeaderboardRow[]
 }
+

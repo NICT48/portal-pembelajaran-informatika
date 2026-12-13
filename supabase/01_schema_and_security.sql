@@ -189,3 +189,4 @@ create policy "authorized read materials" on storage.objects for select to authe
 create policy "student upload own submission" on storage.objects for insert to authenticated with check(bucket_id='submissions' and (storage.foldername(name))[2]=auth.uid()::text and exists(select 1 from assignment_targets at where at.assignment_id=((storage.foldername(name))[1])::uuid and at.class_id=public.my_class_id()));
 create policy "submission read owner or teacher" on storage.objects for select to authenticated using(bucket_id='submissions' and (is_teacher() or (storage.foldername(name))[2]=auth.uid()::text));
 create policy "submission delete owner or teacher" on storage.objects for delete to authenticated using(bucket_id='submissions' and (is_teacher() or (storage.foldername(name))[2]=auth.uid()::text));
+
