@@ -2,8 +2,23 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Profile } from '../lib/types'
 
-const teacher = ['Beranda', 'Pengguna', 'Kelas', 'Materi PDF', 'Tugas', 'Kuis', 'Pengumpulan', 'Storage']
-const student = ['Beranda', 'Materi', 'Tugas Saya', 'Kuis', 'Pengumpulan Saya']
+interface NavGroup {
+  label: string
+  items: string[]
+}
+
+const teacherGroups: NavGroup[] = [
+  { label: 'Utama', items: ['Beranda'] },
+  { label: 'Pembelajaran', items: ['Kelas', 'Materi PDF'] },
+  { label: 'Evaluasi', items: ['Tugas', 'Kuis', 'Pengumpulan'] },
+  { label: 'Sistem', items: ['Pengguna', 'Storage'] },
+]
+
+const studentGroups: NavGroup[] = [
+  { label: 'Utama', items: ['Beranda'] },
+  { label: 'Pembelajaran', items: ['Materi'] },
+  { label: 'Evaluasi', items: ['Tugas Saya', 'Kuis', 'Pengumpulan Saya'] },
+]
 
 function NavIcon({ name }: { name: string }) {
   switch (name) {
@@ -182,12 +197,23 @@ export default function Shell({
     localStorage.setItem('portal_theme', dark ? 'dark' : 'light')
   }, [dark])
 
-  const nav = profile.role === 'teacher' ? teacher : student
+  useEffect(() => {
+    if (!open) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [open])
+
+  const navGroups = profile.role === 'teacher' ? teacherGroups : studentGroups
 
   return (
     <div className="shell">
-      {open && <div className="sidebar-backdrop" onClick={() => setOpen(false)} />}
-      <aside className={open ? 'sidebar open' : 'sidebar'}>
+      {open && <div className="sidebar-backdrop" onClick={() => setOpen(false)} aria-hidden="true" />}
+      <aside className={open ? 'sidebar open' : 'sidebar'} aria-label="Navigasi Utama">
         <div className="side-brand">
           <div className="logo small">
             <img src="/logo-icon.png" alt="Logo Informatika Learning Portal" />
@@ -198,29 +224,46 @@ export default function Shell({
           </div>
         </div>
         <nav>
-          {nav.map((n) => {
-            const count = badges[n] ?? 0
-            return (
-              <button
-                key={n}
-                className={page === n ? 'active' : ''}
-                onClick={() => {
-                  setPage(n)
-                  setOpen(false)
-                }}
-              >
-                <span className="nav-left">
-                  <span className="nav-ico" aria-hidden="true">
-                    <NavIcon name={n} />
-                  </span>
-                  <span>{n}</span>
-                </span>
-                {count > 0 && <span className="nav-badge">{count}</span>}
-              </button>
-            )
-          })}
+          {navGroups.map((group) => (
+            <div className="nav-group" key={group.label}>
+              <div className="nav-group-label">{group.label}</div>
+              <div className="nav-group-items">
+                {group.items.map((n) => {
+                  const count = badges[n] ?? 0
+                  const isActive = page === n
+                  return (
+                    <button
+                      type="button"
+                      key={n}
+                      className={isActive ? 'active' : ''}
+                      aria-current={isActive ? 'page' : undefined}
+                      onClick={() => {
+                        setPage(n)
+                        setOpen(false)
+                      }}
+                    >
+                      <span className="nav-left">
+                        <span className="nav-ico" aria-hidden="true">
+                          <NavIcon name={n} />
+                        </span>
+                        <span>{n}</span>
+                      </span>
+                      {count > 0 && (
+                        <span
+                          className="nav-badge"
+                          aria-label={`${count} item memerlukan perhatian`}
+                        >
+                          {count}
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
-        <button className="logout" onClick={() => supabase.auth.signOut()}>
+        <button type="button" className="logout" onClick={() => supabase.auth.signOut()}>
           <span className="logout-ico" aria-hidden="true">
             <LogoutIcon />
           </span>
@@ -230,7 +273,13 @@ export default function Shell({
       <main className="main">
         <header>
           <div className="header-left">
-            <button className="menu" onClick={() => setOpen(!open)} aria-label="Buka menu">
+            <button
+              type="button"
+              className="menu"
+              onClick={() => setOpen((prev) => !prev)}
+              aria-label={open ? 'Tutup menu' : 'Buka menu'}
+              aria-expanded={open}
+            >
               <MenuIcon />
             </button>
             <div>
@@ -266,4 +315,3 @@ export default function Shell({
     </div>
   )
 }
-

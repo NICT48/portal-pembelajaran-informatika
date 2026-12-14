@@ -61,6 +61,13 @@ type CachedUrlEntry = {
 type UrlCacheMap = Map<string, CachedUrlEntry>
 type PendingUrlMap = Map<string, Promise<string>>
 
+const STUDENT_FILTER_TABS: { key: 'all' | ReadingStatus; label: string }[] = [
+  { key: 'all', label: 'Semua' },
+  { key: 'not_started', label: 'Belum Dibaca' },
+  { key: 'reading', label: 'Sedang Dibaca' },
+  { key: 'completed', label: 'Selesai' },
+]
+
 export default function MaterialsPage({
   profile,
   materials,
@@ -83,9 +90,10 @@ export default function MaterialsPage({
   const [busy, setBusy] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Material | null>(null)
 
-  // Navigasi Bab -> Sub Bab untuk Peserta Didik
+  // Navigasi Bab -> Sub Bab & Filter Status untuk Peserta Didik
   const [selectedChapter, setSelectedChapter] = useState<string | null>(null)
   const [studentSearch, setStudentSearch] = useState('')
+  const [studentReadingFilter, setStudentReadingFilter] = useState<'all' | ReadingStatus>('all')
 
   // Filter & akordeon Bab untuk Akun Guru
   const [teacherSearch, setTeacherSearch] = useState('')
@@ -148,6 +156,7 @@ export default function MaterialsPage({
 
   const openChapter = useCallback((chapterName: string) => {
     setSelectedChapter(chapterName)
+    setStudentReadingFilter('all')
     if (typeof window !== 'undefined') {
       window.history.pushState(
         { ...(window.history.state || {}), portalChapter: chapterName },
@@ -159,6 +168,7 @@ export default function MaterialsPage({
 
   const closeChapter = useCallback(() => {
     setSelectedChapter(null)
+    setStudentReadingFilter('all')
     if (
       typeof window !== 'undefined' &&
       !activeOverlayRef.current &&
@@ -185,6 +195,7 @@ export default function MaterialsPage({
         typeof event.state?.portalChapter === 'string' ? event.state.portalChapter : null
       if (!activeOverlayRef.current && selectedChapterRef.current !== stateChapter) {
         setSelectedChapter(stateChapter)
+        setStudentReadingFilter('all')
       }
     }
 
@@ -197,7 +208,7 @@ export default function MaterialsPage({
   const [studentDetails, setStudentDetails] = useState<StudentReadingDetail[]>([])
   const [loadingDetails, setLoadingDetails] = useState(false)
   const [detailsError, setDetailsError] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'all' | ReadingStatus>('all')
+  const [summaryStatusFilter, setSummaryStatusFilter] = useState<'all' | ReadingStatus>('all')
 
   // Kelompokkan seluruh materi berdasarkan Bab dan urutkan secara alami (Bab 1, 2, ... & Sub Bab A, B, ...)
   const chapterGroups = useMemo<ChapterGroup[]>(() => {
@@ -396,7 +407,7 @@ export default function MaterialsPage({
   async function openReadingSummary(m: Material, pushHistory = true) {
     if (pushHistory) pushOverlayHistory('summary')
     setSummaryModal(m)
-    setStatusFilter('all')
+    setSummaryStatusFilter('all')
     setLoadingDetails(true)
     setDetailsError('')
     try {
@@ -583,9 +594,9 @@ export default function MaterialsPage({
   }
 
   const filteredDetails =
-    statusFilter === 'all'
+    summaryStatusFilter === 'all'
       ? studentDetails
-      : studentDetails.filter((item) => item.status === statusFilter)
+      : studentDetails.filter((item) => item.status === summaryStatusFilter)
 
   const selectedMaterialSummaries = summaryModal
     ? summaries.filter((s) => s.material_id === summaryModal.id)
@@ -631,16 +642,88 @@ export default function MaterialsPage({
     downloadCsvFile(`rekap-baca-${safeTitle}-${dateStamp}.csv`, headers, rows)
   }
 
+  // Ringkasan metadata status per Bab untuk filter tab cepat Santri
+  const enrichedChapterGroups = useMemo(() => {
+    return chapterGroups.map((group, idx) => {
+      const totalSub = group.items.length
+      const completedSub = group.items.filter(
+        (m) => readingProgressMap.get(m.id)?.status === 'completed'
+      ).length
+      const anyStarted = group.items.some((m) => {
+        const st = readingProgressMap.get(m.id)?.status
+        return st === 'reading' || st === 'completed'
+      })
+
+      const chapterStatus: ReadingStatus =
+        completedSub === totalSub && totalSub > 0
+          ? 'completed'
+          : anyStarted
+            ? 'reading'
+            : 'not_started'
+
+      const avgPct =
+        totalSub > 0
+          ? Math.round(
+              group.items.reduce((sum, m) => {
+                const rp = readingProgressMap.get(m.id)
+                const val =
+                  rp?.status === 'completed'
+                    ? 100
+                    : Math.min(100, Math.max(0, rp?.progress_percent || 0))
+                return sum + val
+              }, 0) / totalSub
+            )
+          : 0
+
+      // Cari sub bab yang sedang dibaca terakhir untuk memudahkan lanjut baca
+      let latestResume: { title: string; page: number; totalPages: number | null } | null = null
+      let latestTs = 0
+      for (const m of group.items) {
+        const rp = readingProgressMap.get(m.id)
+        if (rp && rp.status === 'reading' && rp.current_page > 0) {
+          const ts = rp.last_read_at ? new Date(rp.last_read_at).getTime() : 1
+          if (ts >= latestTs) {
+            latestTs = ts
+            latestResume = {
+              title: m.title,
+              page: rp.current_page,
+              totalPages: rp.total_pages,
+            }
+          }
+        }
+      }
+
+      return {
+        ...group,
+        originalIndex: idx,
+        totalSub,
+        completedSub,
+        chapterStatus,
+        avgPct,
+        latestResume,
+      }
+    })
+  }, [chapterGroups, readingProgressMap])
+
+  const filteredStudentChapterGroups = useMemo(() => {
+    if (studentReadingFilter === 'all') return enrichedChapterGroups
+    return enrichedChapterGroups.filter((g) => g.chapterStatus === studentReadingFilter)
+  }, [enrichedChapterGroups, studentReadingFilter])
+
   // Hasil pencarian cepat untuk Santri pada halaman awal
   const studentMatchedMaterials = useMemo(() => {
     const kw = studentSearch.trim().toLowerCase()
     if (!kw) return []
     const allSorted = chapterGroups.flatMap((g) => g.items)
     return allSorted.filter((m) => {
+      if (studentReadingFilter !== 'all') {
+        const st: ReadingStatus = readingProgressMap.get(m.id)?.status ?? 'not_started'
+        if (st !== studentReadingFilter) return false
+      }
       const hay = `${m.chapter} ${m.title} ${m.description} ${m.file_name || ''}`.toLowerCase()
       return hay.includes(kw)
     })
-  }, [studentSearch, chapterGroups])
+  }, [studentSearch, chapterGroups, studentReadingFilter, readingProgressMap])
 
   // Kelompok Bab yang terfilter untuk Akun Guru
   const teacherFilteredGroups = useMemo<ChapterGroup[]>(() => {
@@ -694,6 +777,21 @@ export default function MaterialsPage({
         ? 100
         : Math.min(100, Math.max(0, Math.round(myProg?.progress_percent || 0)))
 
+    const pageInfo =
+      myProg && myProg.current_page > 0
+        ? myProg.total_pages
+          ? `Hal. ${myProg.current_page} dari ${myProg.total_pages} • ${pct}%`
+          : `Hal. ${myProg.current_page} • ${pct}%`
+        : `${pct}%`
+
+    const ctaLabel = isOpening
+      ? 'Membuka...'
+      : pct === 100
+        ? '📖 Baca Ulang'
+        : myProg?.status === 'reading' && myProg.current_page > 0
+          ? `📖 Lanjutkan (Hal. ${myProg.current_page})`
+          : '📖 Baca Materi'
+
     return (
       <article className="list-item" key={m.id}>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -732,7 +830,7 @@ export default function MaterialsPage({
           <div className="card-progress-wrap" style={{ maxWidth: '460px' }}>
             <div className="card-progress-meta">
               <span>Progres Membaca</span>
-              <b>{pct}%</b>
+              <b>{pageInfo}</b>
             </div>
             <div className="card-progress-track">
               <span
@@ -752,7 +850,7 @@ export default function MaterialsPage({
             }}
             onClick={() => view(m)}
           >
-            {isOpening ? 'Membuka...' : pct === 100 ? '📖 Baca Ulang' : '📖 Baca Materi'}
+            {ctaLabel}
           </button>
         </div>
       </article>
@@ -922,61 +1020,140 @@ export default function MaterialsPage({
                     )
                   : 0
 
+              const subCounts: Record<'all' | ReadingStatus, number> = {
+                all: totalSub,
+                not_started: activeChapterGroup.items.filter(
+                  (m) => (readingProgressMap.get(m.id)?.status ?? 'not_started') === 'not_started'
+                ).length,
+                reading: activeChapterGroup.items.filter(
+                  (m) => readingProgressMap.get(m.id)?.status === 'reading'
+                ).length,
+                completed: completedSub,
+              }
+
+              const filteredSubChapters =
+                studentReadingFilter === 'all'
+                  ? activeChapterGroup.items
+                  : activeChapterGroup.items.filter(
+                      (m) =>
+                        (readingProgressMap.get(m.id)?.status ?? 'not_started') ===
+                        studentReadingFilter
+                    )
+
               return (
-                <div className="chapter-detail-banner">
-                  <div className="chapter-detail-top">
-                    <button
-                      type="button"
-                      className="chapter-back-btn"
-                      onClick={closeChapter}
-                    >
-                      ← Kembali ke Daftar Bab
-                    </button>
-                    <span
-                      className={
-                        completedSub === totalSub && totalSub > 0
-                          ? 'status graded'
-                          : completedSub > 0
-                            ? 'status pending'
-                            : 'status'
-                      }
-                    >
-                      {completedSub === totalSub && totalSub > 0
-                        ? '✓ Bab Selesai'
-                        : `${completedSub}/${totalSub} Sub Bab Selesai`}
-                    </span>
-                  </div>
-
-                  <div className="chapter-detail-info">
-                    <span className="pill">{parsed.badge}</span>
-                    <h2>{parsed.heading}</h2>
-                    <p>
-                      Menampilkan {totalSub} materi sub bab secara berurutan pada bab ini.
-                    </p>
-                  </div>
-
-                  <div className="card-progress-wrap" style={{ marginTop: '14px' }}>
-                    <div className="card-progress-meta">
-                      <span>Progres Keseluruhan Bab</span>
-                      <b>{avgPct}%</b>
-                    </div>
-                    <div className="card-progress-track">
+                <>
+                  <div className="chapter-detail-banner">
+                    <div className="chapter-detail-top">
+                      <button
+                        type="button"
+                        className="chapter-back-btn"
+                        onClick={closeChapter}
+                      >
+                        ← Kembali ke Daftar Bab
+                      </button>
                       <span
-                        className={`card-progress-fill ${avgPct === 100 ? 'done' : ''}`}
-                        style={{ width: `${avgPct}%` }}
-                      />
+                        className={
+                          completedSub === totalSub && totalSub > 0
+                            ? 'status graded'
+                            : completedSub > 0
+                              ? 'status pending'
+                              : 'status'
+                        }
+                      >
+                        {completedSub === totalSub && totalSub > 0
+                          ? '✓ Bab Selesai'
+                          : `${completedSub}/${totalSub} Sub Bab Selesai`}
+                      </span>
+                    </div>
+
+                    <div className="chapter-detail-info">
+                      <span className="pill">{parsed.badge}</span>
+                      <h2>{parsed.heading}</h2>
+                      <p>
+                        Menampilkan {totalSub} materi sub bab secara berurutan pada bab ini.
+                      </p>
+                    </div>
+
+                    <div className="card-progress-wrap" style={{ marginTop: '14px' }}>
+                      <div className="card-progress-meta">
+                        <span>Progres Keseluruhan Bab</span>
+                        <b>{avgPct}%</b>
+                      </div>
+                      <div className="card-progress-track">
+                        <span
+                          className={`card-progress-fill ${avgPct === 100 ? 'done' : ''}`}
+                          style={{ width: `${avgPct}%` }}
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
+
+                  {/* Tab Filter Status Sub Bab */}
+                  <div className="status-filter-tabs" role="tablist" aria-label="Filter status baca">
+                    {STUDENT_FILTER_TABS.map((tab) => {
+                      const active = studentReadingFilter === tab.key
+                      return (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          className={`status-tab-btn ${active ? 'active' : ''}`}
+                          onClick={() => setStudentReadingFilter(tab.key)}
+                        >
+                          <span>{tab.label}</span>
+                          <span className="status-tab-count">{subCounts[tab.key]}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  {filteredSubChapters.length === 0 ? (
+                    <Empty text="Tidak ada sub bab pada kategori status baca ini." />
+                  ) : (
+                    <div className="list">
+                      {filteredSubChapters.map((m) => {
+                        const originalSubIdx = activeChapterGroup.items.findIndex(
+                          (item) => item.id === m.id
+                        )
+                        return renderStudentSubChapterCard(
+                          m,
+                          originalSubIdx >= 0 ? originalSubIdx : 0,
+                          false
+                        )
+                      })}
+                    </div>
+                  )}
+                </>
               )
             })()}
-
-            <div className="list">
-              {activeChapterGroup.items.map((m, idx) => renderStudentSubChapterCard(m, idx, false))}
-            </div>
           </div>
         ) : (
           <div>
+            {/* Tab Filter Cepat Status Baca Modul / Bab */}
+            <div className="status-filter-tabs" role="tablist" aria-label="Filter status baca bab">
+              {STUDENT_FILTER_TABS.map((tab) => {
+                const count =
+                  tab.key === 'all'
+                    ? enrichedChapterGroups.length
+                    : enrichedChapterGroups.filter((g) => g.chapterStatus === tab.key).length
+                const active = studentReadingFilter === tab.key
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`status-tab-btn ${active ? 'active' : ''}`}
+                    onClick={() => setStudentReadingFilter(tab.key)}
+                  >
+                    <span>{tab.label}</span>
+                    <span className="status-tab-count">{count}</span>
+                  </button>
+                )
+              })}
+            </div>
+
             {/* Kolom Pencarian Cepat Sub Bab / Bab */}
             <div className="chapter-search-bar">
               <input
@@ -1002,35 +1179,14 @@ export default function MaterialsPage({
                   )}
                 </div>
               )
+            ) : filteredStudentChapterGroups.length === 0 ? (
+              <Empty text="Tidak ada bab pembelajaran pada filter status baca ini." />
             ) : (
               /* Grid Pilihan Bab (Tampilan Awal Peserta Didik) */
               <div className="chapter-grid">
-                {chapterGroups.map((group, idx) => {
-                  const parsed = parseChapterLabel(group.name, idx)
-                  const totalSub = group.items.length
-                  const completedSub = group.items.filter(
-                    (m) => readingProgressMap.get(m.id)?.status === 'completed'
-                  ).length
-                  const startedSub = group.items.filter((m) => {
-                    const st = readingProgressMap.get(m.id)?.status
-                    return st === 'reading' || st === 'completed'
-                  }).length
-
-                  const avgPct =
-                    totalSub > 0
-                      ? Math.round(
-                          group.items.reduce((sum, m) => {
-                            const rp = readingProgressMap.get(m.id)
-                            const val =
-                              rp?.status === 'completed'
-                                ? 100
-                                : Math.min(100, Math.max(0, rp?.progress_percent || 0))
-                            return sum + val
-                          }, 0) / totalSub
-                        )
-                      : 0
-
-                  const isDone = completedSub === totalSub && totalSub > 0
+                {filteredStudentChapterGroups.map((group) => {
+                  const parsed = parseChapterLabel(group.name, group.originalIndex)
+                  const isDone = group.chapterStatus === 'completed'
 
                   return (
                     <button
@@ -1045,15 +1201,15 @@ export default function MaterialsPage({
                           className={
                             isDone
                               ? 'status graded'
-                              : startedSub > 0
+                              : group.chapterStatus === 'reading'
                                 ? 'status pending'
                                 : 'status'
                           }
                         >
                           {isDone
                             ? '✓ Selesai'
-                            : startedSub > 0
-                              ? 'Sedang Dipelajari'
+                            : group.chapterStatus === 'reading'
+                              ? 'Sedang Dibaca'
                               : 'Belum Dibaca'}
                         </span>
                       </div>
@@ -1061,29 +1217,39 @@ export default function MaterialsPage({
                       <h3 className="chapter-card-title">{parsed.heading}</h3>
 
                       <div className="chapter-card-meta">
-                        <span>📚 {totalSub} Sub Bab</span>
+                        <span>📚 {group.totalSub} Sub Bab</span>
                         <span>•</span>
                         <span>
-                          {completedSub}/{totalSub} selesai
+                          {group.completedSub}/{group.totalSub} selesai
                         </span>
                       </div>
 
+                      {group.latestResume && (
+                        <div className="chapter-resume-hint">
+                          🔖 Terakhir: Hal. {group.latestResume.page}
+                          {group.latestResume.totalPages ? `/${group.latestResume.totalPages}` : ''} ·{' '}
+                          {group.latestResume.title}
+                        </div>
+                      )}
+
                       <div className="card-progress-wrap" style={{ width: '100%' }}>
                         <div className="card-progress-meta">
-                          <span>Progres Bab</span>
-                          <b>{avgPct}%</b>
+                          <span>Keterbacaan Bab</span>
+                          <b>{group.avgPct}%</b>
                         </div>
                         <div className="card-progress-track">
                           <span
                             className={`card-progress-fill ${isDone ? 'done' : ''}`}
-                            style={{ width: `${avgPct}%` }}
+                            style={{ width: `${group.avgPct}%` }}
                           />
                         </div>
                       </div>
 
                       <div className="chapter-card-footer">
-                        <span>Lihat daftar sub bab</span>
-                        <b>Buka Sub Bab →</b>
+                        <span>
+                          {group.latestResume ? 'Lanjutkan membaca modul' : 'Lihat daftar sub bab'}
+                        </span>
+                        <b>{group.latestResume ? 'Lanjut Baca →' : 'Buka Sub Bab →'}</b>
                       </div>
                     </button>
                   )
@@ -1189,7 +1355,6 @@ export default function MaterialsPage({
       {open && (
         <Modal title="Unggah Materi / Sub Bab PDF" onClose={() => closeOverlay('upload')}>
           <form onSubmit={save}>
-            {/* URUTAN 1: PILIH KELAS PENERIMA TERLEBIH DAHULU */}
             <ClassSelector
               label="Kelas penerima"
               classes={classes}
@@ -1197,7 +1362,6 @@ export default function MaterialsPage({
               onChange={setUploadClassIds}
             />
 
-            {/* URUTAN 2: PILIH BAB (OTOMATIS MENYESUAIKAN KELAS YANG DIPILIH) */}
             <Field label="Pilih Bab">
               <select
                 value={uploadChapterSelect}
@@ -1253,7 +1417,6 @@ export default function MaterialsPage({
                 </div>
               )}
 
-            {/* URUTAN 3: BERKAS PDF & JUDUL SUB BAB */}
             <Field label="Berkas PDF Sub Bab (maksimal 10 MB)">
               <input
                 type="file"
@@ -1379,29 +1542,29 @@ export default function MaterialsPage({
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                 <button
                   type="button"
-                  className={statusFilter === 'all' ? 'primary' : undefined}
-                  onClick={() => setStatusFilter('all')}
+                  className={summaryStatusFilter === 'all' ? 'primary' : undefined}
+                  onClick={() => setSummaryStatusFilter('all')}
                 >
                   Semua ({studentDetails.length})
                 </button>
                 <button
                   type="button"
-                  className={statusFilter === 'completed' ? 'primary' : undefined}
-                  onClick={() => setStatusFilter('completed')}
+                  className={summaryStatusFilter === 'completed' ? 'primary' : undefined}
+                  onClick={() => setSummaryStatusFilter('completed')}
                 >
                   Selesai ({studentDetails.filter((s) => s.status === 'completed').length})
                 </button>
                 <button
                   type="button"
-                  className={statusFilter === 'reading' ? 'primary' : undefined}
-                  onClick={() => setStatusFilter('reading')}
+                  className={summaryStatusFilter === 'reading' ? 'primary' : undefined}
+                  onClick={() => setSummaryStatusFilter('reading')}
                 >
                   Sedang Baca ({studentDetails.filter((s) => s.status === 'reading').length})
                 </button>
                 <button
                   type="button"
-                  className={statusFilter === 'not_started' ? 'primary' : undefined}
-                  onClick={() => setStatusFilter('not_started')}
+                  className={summaryStatusFilter === 'not_started' ? 'primary' : undefined}
+                  onClick={() => setSummaryStatusFilter('not_started')}
                 >
                   Belum Baca ({studentDetails.filter((s) => s.status === 'not_started').length})
                 </button>
@@ -1533,4 +1696,3 @@ export default function MaterialsPage({
     </>
   )
 }
-
