@@ -271,7 +271,6 @@ export default function Dashboard({
   return (
     <>
       <div className="hero">
-        <span className="pill">INFORMATIKA VII–XII</span>
         <h1>
           {teacher
             ? 'Kelola pembelajaran sebagai amanah ilmu.'
