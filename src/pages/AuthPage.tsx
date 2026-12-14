@@ -145,7 +145,6 @@ export default function AuthPage({
           ⌘
         </div>
         <div>
-          <span className="pill">INFORMATIKA VII–XII</span>
           <p className="auth-hero-title">
             Teknologi, ilmu, dan adab dalam satu ruang belajar.
           </p>
