@@ -15,63 +15,12 @@ import { Field, Modal } from '../components/UI'
 import { ConfirmDialog } from '../components/Toast'
 import { useToast } from '../components/toastContext'
 
-type SubmissionWithDue = Submission & {
-  is_late?: boolean | null
-  assignments?: {
-    title: string
-    maximum_score?: number
-    due_at?: string
-  }
-}
-
-function getErrorMessage(err: unknown, fallback: string): string {
-  if (err instanceof Error && err.message) return err.message
-  if (typeof err === 'object' && err !== null && 'message' in err) {
-    const e = err as { message?: string; details?: string; hint?: string; code?: string }
-    const parts = [e.message, e.details, e.hint].filter(Boolean)
-    if (parts.length > 0) {
-      return e.code ? `[${e.code}] ${parts.join(' — ')}` : parts.join(' — ')
-    }
-  }
-  return fallback
-}
-
-function formatRemainingDeadline(
-  dueAt: string,
-  nowMs: number
-): { label: string; tone: 'overdue' | 'urgent' | 'normal' } {
-  const diffMs = new Date(dueAt).getTime() - nowMs
-  if (Number.isNaN(diffMs)) {
-    return { label: 'Tenggat aktif', tone: 'normal' }
-  }
-  if (diffMs <= 0) {
-    return { label: 'Tenggat terlewat', tone: 'overdue' }
-  }
-  const totalMinutes = Math.floor(diffMs / 60000)
-  const days = Math.floor(totalMinutes / 1440)
-  const hours = Math.floor((totalMinutes % 1440) / 60)
-  const minutes = totalMinutes % 60
-
-  if (days >= 1) {
-    return {
-      label: `Sisa ${days} hari ${hours} jam`,
-      tone: days <= 1 ? 'urgent' : 'normal',
-    }
-  }
-  if (hours >= 1) {
-    return {
-      label: `Sisa ${hours} jam ${minutes} mnt`,
-      tone: hours < 12 ? 'urgent' : 'normal',
-    }
-  }
-  if (minutes >= 1) {
-    return {
-      label: `Sisa ${minutes} menit`,
-      tone: 'urgent',
-    }
-  }
-  return { label: 'Kurang dari 1 menit', tone: 'urgent' }
-}
+import {
+  formatRemainingDeadline,
+  getErrorMessage,
+  type SubmissionWithDue,
+} from './dashboard/dashboardHelpers'
+import AnnouncementBoard from './dashboard/AnnouncementBoard'
 
 export default function Dashboard({
   profile,
@@ -284,77 +233,16 @@ export default function Dashboard({
         <blockquote>“Ya Tuhanku, tambahkanlah kepadaku ilmu.” — QS. Taha: 114</blockquote>
       </div>
 
+
       {/* Papan Pengumuman Kelas — Satu Wadah Utama dengan Garis Pemisah Tipis */}
-      {(teacher || announcements.length > 0) && (
-        <section className="stat announcement-board">
-          <div className="announcement-board-head">
-            <div>
-              <h2>📢 Papan Pengumuman Kelas</h2>
-              <small>
-                {teacher
-                  ? 'Sematkan jadwal ujian, tautan pertemuan, atau info penting untuk santri.'
-                  : 'Informasi dan pengumuman terbaru dari Guru.'}
-              </small>
-            </div>
-            {teacher && (
-              <button type="button" className="primary" onClick={() => setAnnModal(true)}>
-                + Buat Pengumuman
-              </button>
-            )}
-          </div>
-
-          {loadingAnn ? (
-            <div className="announcement-empty">
-              <small>Memuat pengumuman...</small>
-            </div>
-          ) : announcements.length === 0 ? (
-            teacher && (
-              <div className="announcement-empty">
-                <p>
-                  Belum ada pengumuman aktif. Klik <b>+ Buat Pengumuman</b> untuk menyampaikan info
-                  ke santri.
-                </p>
-              </div>
-            )
-          ) : (
-            <div className="announcement-list">
-              {announcements.map((ann) => (
-                <article
-                  key={ann.id}
-                  className={`announcement-row ${ann.pinned ? 'is-pinned' : ''}`}
-                >
-                  <div className="announcement-row-body">
-                    <div className="announcement-row-meta">
-                      {ann.pinned && <span className="badge-pinned">📌 Disematkan</span>}
-                      <span className="pill">
-                        {ann.classes?.name ? `Kelas ${ann.classes.name}` : 'Semua Kelas'}
-                      </span>
-                      <small className="mono-date">{date(ann.created_at)}</small>
-                    </div>
-                    <strong className="announcement-row-title">{ann.title}</strong>
-                    <p className="announcement-row-text">{ann.content}</p>
-                  </div>
-
-                  {teacher && (
-                    <div className="announcement-row-actions">
-                      <button type="button" onClick={() => handleTogglePin(ann)}>
-                        {ann.pinned ? 'Lepas' : '📌 Sematkan'}
-                      </button>
-                      <button
-                        type="button"
-                        className="danger"
-                        onClick={() => setDeleteTarget(ann)}
-                      >
-                        Hapus
-                      </button>
-                    </div>
-                  )}
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+      <AnnouncementBoard
+        teacher={teacher}
+        announcements={announcements}
+        loading={loadingAnn}
+        onOpenCreate={() => setAnnModal(true)}
+        onTogglePin={handleTogglePin}
+        onRequestDelete={setDeleteTarget}
+      />
 
       <div className="stat-grid">
         {stats.map(([v, l]) => (
