@@ -3018,3 +3018,119 @@ tbody tr {
   }
 }
 
+
+/* Fix 1: Sinkronisasi warna Mode Gelap pada PDF Reader */
+[data-theme='dark'] .reader-overlay {
+  background: rgba(3, 12, 9, 0.86);
+}
+
+[data-theme='dark'] .reader-shell {
+  background: var(--surface-strong, #0d1f18);
+  border-color: var(--border, rgba(52, 211, 153, 0.18));
+  color: var(--text, #e6f4ee);
+}
+
+[data-theme='dark'] .reader-header {
+  background: var(--surface, #0f241c);
+  border-bottom: 1px solid var(--border, rgba(52, 211, 153, 0.18));
+  color: var(--text, #e6f4ee);
+}
+
+[data-theme='dark'] .reader-header small {
+  color: var(--muted, #94b8aa);
+}
+
+[data-theme='dark'] .reader-actions span {
+  color: var(--text, #e6f4ee);
+  font-weight: 600;
+}
+
+[data-theme='dark'] .reader-actions button,
+[data-theme='dark'] .reader-actions a {
+  background: var(--surface-soft, rgba(16, 185, 129, 0.12));
+  border: 1px solid var(--border, rgba(52, 211, 153, 0.28));
+  color: var(--text, #e6f4ee);
+}
+
+[data-theme='dark'] .reader-actions a {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.36);
+  color: #34d399;
+}
+
+[data-theme='dark'] .reader-document {
+  background: #081510;
+}
+
+[data-theme='dark'] .reader-message {
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+  border-bottom: 1px solid rgba(52, 211, 153, 0.24);
+}
+
+[data-theme='dark'] .reader-footer {
+  background: var(--surface, #0f241c);
+  border-top: 1px solid var(--border, rgba(52, 211, 153, 0.18));
+}
+
+[data-theme='dark'] .reader-footer button {
+  background: var(--surface-soft, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--border, rgba(52, 211, 153, 0.28));
+  color: var(--text, #e6f4ee);
+}
+
+[data-theme='dark'] .reader-footer button:disabled {
+  opacity: 0.45;
+}
+
+[data-theme='dark'] .reader-progress-bar {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+[data-theme='dark'] .reader-progress-bar span {
+  background: var(--accent, #10b981);
+}
+
+/* Fix 2: Selaraskan tampilan tombol "Keluar Ujian" pada Mode Fokus Kuis */
+.exam-focus-inline .page-head .danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: var(--radius-md, 12px);
+  font-weight: 600;
+  font-size: 13.5px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+
+.exam-focus-inline .page-head .danger:hover {
+  background: #fee2e2;
+  border-color: #f87171;
+}
+
+[data-theme='dark'] .exam-focus-inline .page-head .danger {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+[data-theme='dark'] .exam-focus-inline .page-head .danger:hover {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(248, 113, 113, 0.7);
+  color: #fecaca;
+}
+
+@media (max-width: 768px) {
+  .exam-focus-inline .page-head .danger {
+    width: 100%;
+  }
+}
+
