@@ -13,6 +13,7 @@ import { getMyReadingProgress, type ReadingProgress } from './lib/readingProgres
 import type { Assignment, ClassRoom, Material, Profile, Submission } from './lib/types'
 import AuthPage, { EXPECTED_ROLE_KEY } from './pages/AuthPage'
 import Shell from './components/Shell'
+import ErrorBoundary from './components/ErrorBoundary'
 import Dashboard from './pages/Dashboard'
 import { Field, Loader, Modal, Notice } from './components/UI'
 import { ToastProvider } from './components/Toast'
@@ -386,7 +387,9 @@ function PortalApp() {
   return (
     <Shell profile={profile} page={page} setPage={navigateTo} badges={navBadges}>
       {error && <Notice text={error} />}
-      <Suspense fallback={<Loader />}>{content}</Suspense>
+      <ErrorBoundary resetKey={page}>
+        <Suspense fallback={<Loader />}>{content}</Suspense>
+      </ErrorBoundary>
 
       {recoveryOpen && (
         <Modal

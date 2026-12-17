@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
   build: {
+    chunkSizeWarningLimit: 700,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -65,12 +66,28 @@ export default defineConfig({
       workbox: {
         // Simpan permanen seluruh JS, CSS, HTML, font, ikon, dan worker PDF (.mjs)
         globPatterns: ['**/*.{js,css,html,ico,png,svg,mjs,woff2}'],
-        globIgnores: ['**/logo-full*.png'],
+        // Pindahkan pdf.worker (~1.27 MB) ke runtimeCaching agar instalasi awal PWA ringan
+        globIgnores: ['**/logo-full*.png', '**/pdf.worker*.mjs'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
         runtimeCaching: [
+          {
+            // Simpan permanen worker PDF saat pertama kali siswa membuka materi PDF
+            urlPattern: /\/assets\/pdf\.worker.*\.mjs$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'pdf-worker-cache',
+              expiration: {
+                maxEntries: 2,
+                maxAgeSeconds: 60 * 60 * 24 * 90,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
           {
             // Jangan cache request API & signed URL Supabase agar data selalu segar
             urlPattern: /^https:\/\/.*\.supabase\.co\/.*/i,

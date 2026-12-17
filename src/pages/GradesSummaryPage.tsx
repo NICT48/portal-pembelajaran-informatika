@@ -15,6 +15,8 @@ type SummaryRow = {
   finalScore: number | null
 }
 
+type StatusFilter = 'all' | 'missing_all' | 'incomplete' | 'complete'
+
 export default function GradesSummaryPage({
   students,
   classes,
@@ -27,6 +29,7 @@ export default function GradesSummaryPage({
   submissions: Submission[]
 }) {
   const [classFilter, setClassFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [search, setSearch] = useState('')
   const [quizzes, setQuizzes] = useState<Quiz[]>([])
   const [attempts, setAttempts] = useState<QuizAttempt[]>([])
@@ -62,7 +65,7 @@ export default function GradesSummaryPage({
     return m
   }, [classes])
 
-  const rows = useMemo<SummaryRow[]>(() => {
+  const baseRows = useMemo<SummaryRow[]>(() => {
     const kw = search.trim().toLowerCase()
     return students
       .filter((s) => s.status === 'active')
@@ -106,11 +109,44 @@ export default function GradesSummaryPage({
       })
   }, [students, submissions, attempts, classFilter, search, classMap])
 
-  const classAverage = useMemo(() => {
-    const scored = rows.map((r) => r.finalScore).filter((v): v is number => v !== null)
-    if (scored.length === 0) return null
-    return scored.reduce((sum, v) => sum + v, 0) / scored.length
-  }, [rows])
+  const rows = useMemo(() => {
+    return baseRows.filter((r) => {
+      if (statusFilter === 'missing_all') {
+        return r.submittedCount === 0 && r.quizAttemptCount === 0
+      }
+      if (statusFilter === 'incomplete') {
+        return r.submittedCount === 0 || r.quizAttemptCount === 0
+      }
+      if (statusFilter === 'complete') {
+        return r.submittedCount > 0 && r.quizAttemptCount > 0
+      }
+      return true
+    })
+  }, [baseRows, statusFilter])
+
+  const stats = useMemo(() => {
+    const scored = baseRows.map((r) => r.finalScore).filter((v): v is number => v !== null)
+    const missingCount = baseRows.filter(
+      (r) => r.submittedCount === 0 && r.quizAttemptCount === 0
+    ).length
+    if (scored.length === 0) {
+      return { avg: null, highest: null, lowest: null, missingCount }
+    }
+    const sum = scored.reduce((acc, v) => acc + v, 0)
+    return {
+      avg: sum / scored.length,
+      highest: Math.max(...scored),
+      lowest: Math.min(...scored),
+      missingCount,
+    }
+  }, [baseRows])
+
+  const activeClassName = classFilter ? classMap.get(classFilter) || 'Kelas Terpilih' : 'Semua Kelas'
+  const printDate = new Date().toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
 
   function handleExportCsv() {
     if (rows.length === 0) return
@@ -146,39 +182,58 @@ export default function GradesSummaryPage({
   }
 
   return (
-    <>
-      <PageHead
-        title="Rekap Nilai Terpadu"
-        text="Ringkasan nilai tugas dan kuis seluruh santri aktif per kelas, siap diunduh untuk rekap semester."
-        action={
-          rows.length > 0 ? (
-            <button type="button" className="primary" onClick={handleExportCsv}>
-              📥 Unduh Rekap (.CSV)
-            </button>
-          ) : undefined
-        }
-      />
+    <div className="grades-summary-page">
+      <div className="print-only-header">
+        <h1>Rekap Nilai Terpadu — {activeClassName}</h1>
+        <p>
+          Dicetak pada {printDate} · Total {rows.length} santri · {assignments.length} tugas ·{' '}
+          {quizzes.length} kuis
+        </p>
+      </div>
+
+      <div className="no-print">
+        <PageHead
+          title="Rekap Nilai Terpadu"
+          text="Ringkasan nilai tugas dan kuis seluruh santri aktif per kelas, siap diunduh atau dicetak untuk rekap semester."
+          action={
+            rows.length > 0 ? (
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button type="button" className="ghost" onClick={() => window.print()}>
+                  🖨️ Cetak / Simpan PDF
+                </button>
+                <button type="button" className="primary" onClick={handleExportCsv}>
+                  📥 Unduh Rekap (.CSV)
+                </button>
+              </div>
+            ) : undefined
+          }
+        />
+      </div>
 
       <div className="stat-grid">
         <div className="stat">
-          <b>{rows.length}</b>
+          <b>{baseRows.length}</b>
           <span>Santri Aktif</span>
         </div>
         <div className="stat">
-          <b>{assignments.length}</b>
-          <span>Total Tugas</span>
+          <b>{stats.avg !== null ? stats.avg.toFixed(1) : '-'}</b>
+          <span>Rata-rata Akhir</span>
         </div>
         <div className="stat">
-          <b>{quizzes.length}</b>
-          <span>Total Kuis</span>
+          <b>
+            {stats.highest !== null && stats.lowest !== null
+              ? `${stats.highest.toFixed(0)} / ${stats.lowest.toFixed(0)}`
+              : '-'}
+          </b>
+          <span>Tertinggi / Terendah</span>
         </div>
         <div className="stat">
-          <b>{classAverage !== null ? classAverage.toFixed(1) : '-'}</b>
-          <span>Rata-rata Nilai Akhir</span>
+          <b>{stats.missingCount}</b>
+          <span>Belum Ada Nilai</span>
         </div>
       </div>
 
-      <div className="filters">
+      <div className="filters no-print">
         <input
           placeholder="Cari nama atau email santri..."
           value={search}
@@ -192,21 +247,15 @@ export default function GradesSummaryPage({
             </option>
           ))}
         </select>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '0 12px',
-            borderRadius: '10px',
-            border: '1px solid var(--border)',
-            background: 'var(--surface-soft)',
-            fontSize: '12.5px',
-            color: 'var(--text-muted)',
-          }}
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
         >
-          Menampilkan {rows.length} santri
-        </div>
+          <option value="all">Semua status</option>
+          <option value="missing_all">Belum mengerjakan apa pun</option>
+          <option value="incomplete">Belum lengkap (tugas/kuis kosong)</option>
+          <option value="complete">Lengkap (ada tugas & kuis)</option>
+        </select>
       </div>
 
       {error && <p className="notice error">{error}</p>}
@@ -214,12 +263,13 @@ export default function GradesSummaryPage({
       {loading ? (
         <p style={{ color: 'var(--text-muted)' }}>Memuat data nilai kuis...</p>
       ) : rows.length === 0 ? (
-        <Empty text="Belum ada santri aktif pada filter ini." />
+        <Empty text="Tidak ada santri yang cocok dengan filter ini." />
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
+                <th>No</th>
                 <th>Nama Santri</th>
                 <th>Kelas</th>
                 <th>Tugas</th>
@@ -230,8 +280,9 @@ export default function GradesSummaryPage({
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {rows.map((r, idx) => (
                 <tr key={r.student.id}>
+                  <td>{idx + 1}</td>
                   <td>
                     <b>{r.student.full_name}</b>
                   </td>
@@ -251,6 +302,6 @@ export default function GradesSummaryPage({
           </table>
         </div>
       )}
-    </>
+    </div>
   )
 }

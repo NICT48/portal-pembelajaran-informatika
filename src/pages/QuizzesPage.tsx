@@ -89,6 +89,55 @@ function downloadAttemptsCsv(quiz: Quiz, attempts: QuizAttempt[], classMap: Map<
   downloadCsvFile(`nilai-kuis-${slug}.csv`, headers, rows)
 }
 
+
+type QuizDraft = {
+  answers: Record<string, number>
+  endsAt: number
+  savedAt: number
+}
+
+function quizDraftKey(studentId: string, quizId: string) {
+  return `portal_quiz_draft:${studentId}:${quizId}`
+}
+
+function readQuizDraft(studentId: string, quizId: string): QuizDraft | null {
+  try {
+    const raw = window.localStorage.getItem(quizDraftKey(studentId, quizId))
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<QuizDraft>
+    if (!parsed || typeof parsed.endsAt !== 'number' || typeof parsed.answers !== 'object' || !parsed.answers) {
+      return null
+    }
+    if (parsed.endsAt <= Date.now()) {
+      window.localStorage.removeItem(quizDraftKey(studentId, quizId))
+      return null
+    }
+    return {
+      answers: parsed.answers as Record<string, number>,
+      endsAt: parsed.endsAt,
+      savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : Date.now(),
+    }
+  } catch {
+    return null
+  }
+}
+
+function writeQuizDraft(studentId: string, quizId: string, draft: QuizDraft) {
+  try {
+    window.localStorage.setItem(quizDraftKey(studentId, quizId), JSON.stringify(draft))
+  } catch {
+    // Abaikan jika penyimpanan browser penuh atau mode privat membatasi localStorage
+  }
+}
+
+function clearQuizDraft(studentId: string, quizId: string) {
+  try {
+    window.localStorage.removeItem(quizDraftKey(studentId, quizId))
+  } catch {
+    // Abaikan
+  }
+}
+
 export default function QuizzesPage({
   profile,
   classes,
@@ -153,6 +202,16 @@ export default function QuizzesPage({
     }
   }, [isExamFocus])
 
+  // Simpan otomatis draf jawaban kuis agar tidak hilang saat refresh atau koneksi terputus
+  useEffect(() => {
+    if (!activeQuiz || quizEndsAtRef.current <= Date.now()) return
+    writeQuizDraft(profile.id, activeQuiz.id, {
+      answers: studentAnswers,
+      endsAt: quizEndsAtRef.current,
+      savedAt: Date.now(),
+    })
+  }, [activeQuiz, studentAnswers, profile.id])
+
   const classMap = useMemo(() => {
     const m = new Map<string, string>()
     for (const c of classes) m.set(c.id, c.name)
@@ -194,6 +253,7 @@ export default function QuizzesPage({
       const finishedQuiz = activeQuiz
       const reviewQuestions = await listQuizReviewForStudent(finishedQuiz.id).catch(() => [])
 
+      clearQuizDraft(profile.id, finishedQuiz.id)
       setActiveQuiz(null)
       setActiveQuestions([])
       await loadAll()
@@ -392,13 +452,30 @@ export default function QuizzesPage({
             toastError('Kuis ini belum memiliki butir soal.')
             return
           }
+          const draft = readQuizDraft(profile.id, q.id)
+          const validIds = new Set(qs.map((item) => item.id))
+          const restoredAnswers: Record<string, number> = {}
+          if (draft) {
+            for (const [qid, ans] of Object.entries(draft.answers)) {
+              if (validIds.has(qid) && typeof ans === 'number') {
+                restoredAnswers[qid] = ans
+              }
+            }
+          }
+          const endsAt = draft ? draft.endsAt : Date.now() + q.duration_minutes * 60_000
+          const remainingSeconds = Math.max(1, Math.ceil((endsAt - Date.now()) / 1000))
+          const restoredCount = Object.keys(restoredAnswers).length
+
           autoSubmittedRef.current = false
-          quizEndsAtRef.current = Date.now() + q.duration_minutes * 60_000
-          setStudentAnswers({})
+          quizEndsAtRef.current = endsAt
+          setStudentAnswers(restoredAnswers)
           setCurrentQuestionIdx(0)
           setActiveQuestions(seededShuffle(qs, `${profile.id}:${q.id}`))
-          setSecondsLeft(q.duration_minutes * 60)
+          setSecondsLeft(remainingSeconds)
           setActiveQuiz(q)
+          if (restoredCount > 0) {
+            toastSuccess(`Draf jawaban sebelumnya dipulihkan (${restoredCount} soal).`)
+          }
           window.scrollTo({ top: 0, behavior: 'smooth' })
         } catch (err) {
           toastError(err instanceof Error ? err.message : 'Gagal memuat soal kuis.')
