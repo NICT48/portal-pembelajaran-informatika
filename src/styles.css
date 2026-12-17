@@ -3438,3 +3438,47 @@ tbody tr {
   background: var(--accent, #10b981);
 }
 
+
+/* Perluas area baca PDF pada Mode Fokus: rapatkan bingkai luar & rampingkan header/footer */
+body[data-exam-focus='true'] .content:has(.reader-overlay.reader-inline) {
+  padding: 0 !important;
+}
+
+body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-shell {
+  height: calc(100vh - 64px) !important;
+  height: calc(100dvh - 64px) !important;
+  min-height: 0 !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  border-top: 1px solid var(--border) !important;
+  box-shadow: none !important;
+}
+
+body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-header {
+  padding: 8px 16px !important;
+  min-height: 0 !important;
+}
+
+body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-document {
+  padding: 10px 12px !important;
+}
+
+body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-footer {
+  padding: 8px 16px !important;
+  min-height: 0 !important;
+}
+
+@media (max-width: 768px) {
+  body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-shell {
+    height: calc(100vh - 60px) !important;
+    height: calc(100dvh - 60px) !important;
+  }
+
+  body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-header {
+    padding: 8px 12px !important;
+  }
+
+  body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-footer {
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
