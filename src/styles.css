@@ -3321,3 +3321,120 @@ tbody tr {
   border-radius: 0;
   border: 0;
 }
+
+/* Pembaca PDF menyatu (inline) di dalam halaman web — tanpa popup/overlay gelap */
+.reader-overlay.reader-inline {
+  position: static !important;
+  inset: auto !important;
+  z-index: auto !important;
+  padding: 0 !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  display: block !important;
+  width: 100% !important;
+}
+
+.reader-overlay.reader-inline .reader-shell {
+  position: static !important;
+  inset: auto !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: calc(100vh - 116px) !important;
+  height: calc(100dvh - 116px) !important;
+  min-height: 460px;
+  border-radius: var(--radius-lg, 16px) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: var(--shadow) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+.reader-overlay.reader-inline .reader-header {
+  flex-shrink: 0;
+}
+
+.reader-overlay.reader-inline .reader-document {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.reader-overlay.reader-inline .reader-footer {
+  flex-shrink: 0;
+}
+
+.reader-back-btn {
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .reader-overlay.reader-inline .reader-shell {
+    height: calc(100vh - 96px) !important;
+    height: calc(100dvh - 96px) !important;
+    min-height: 420px;
+    border-radius: var(--radius-md, 12px) !important;
+  }
+}
+
+/* Pastikan warna Mode Gelap konsisten pada pembaca PDF inline */
+[data-theme='dark'] .reader-overlay.reader-inline .reader-shell {
+  background: var(--surface-strong, #0d1f18);
+  border-color: var(--border, rgba(52, 211, 153, 0.2));
+  color: var(--text, #e6f4ee);
+}
+
+[data-theme='dark'] .reader-overlay.reader-inline .reader-header {
+  background: var(--surface, #0f241c);
+  border-bottom: 1px solid var(--border, rgba(52, 211, 153, 0.18));
+  color: var(--text, #e6f4ee);
+}
+
+[data-theme='dark'] .reader-overlay.reader-inline .reader-header small {
+  color: var(--muted, #94b8aa);
+}
+
+[data-theme='dark'] .reader-overlay.reader-inline .reader-actions span {
+  color: var(--text, #e6f4ee);
+  font-weight: 600;
+}
+
+[data-theme='dark'] .reader-overlay.reader-inline .reader-actions button,
+[data-theme='dark'] .reader-overlay.reader-inline .reader-actions a {
+  background: var(--surface-soft, rgba(16, 185, 129, 0.12));
+  border: 1px solid var(--border, rgba(52, 211, 153, 0.28));
+  color: var(--text, #e6f4ee);
+}
+
+[data-theme='dark'] .reader-overlay.reader-inline .reader-actions a {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.36);
+  color: #34d399;
+}
+
+[data-theme='dark'] .reader-overlay.reader-inline .reader-document {
+  background: #081510;
+}
+
+[data-theme='dark'] .reader-overlay.reader-inline .reader-footer {
+  background: var(--surface, #0f241c);
+  border-top: 1px solid var(--border, rgba(52, 211, 153, 0.18));
+}
+
+[data-theme='dark'] .reader-overlay.reader-inline .reader-footer button {
+  background: var(--surface-soft, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--border, rgba(52, 211, 153, 0.28));
+  color: var(--text, #e6f4ee);
+}
+
+[data-theme='dark'] .reader-overlay.reader-inline .reader-progress-bar {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+[data-theme='dark'] .reader-overlay.reader-inline .reader-progress-bar span {
+  background: var(--accent, #10b981);
+}
+

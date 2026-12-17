@@ -971,6 +971,33 @@ export default function MaterialsPage({
       ? uploadFilteredChapterGroups.find((g) => g.name === uploadChapterSelect)
       : undefined
 
+  // Tampilkan pembaca PDF menyatu di dalam halaman (bukan popup overlay)
+  if (viewer && profile.role === 'student') {
+    return (
+      <Suspense
+        fallback={
+          <div className="reader-overlay reader-inline">
+            <div
+              className="reader-shell"
+              style={{ padding: '32px 24px', textAlign: 'center', justifyContent: 'center' }}
+            >
+              <p>Menyiapkan penampil PDF...</p>
+            </div>
+          </div>
+        }
+      >
+        <MaterialPdfReader
+          materialId={viewer.material.id}
+          title={viewer.material.title}
+          url={viewer.url}
+          initialProgress={readingProgressMap.get(viewer.material.id)}
+          onProgressChanged={onReadingProgressChanged}
+          onClose={() => closeOverlay('viewer')}
+        />
+      </Suspense>
+    )
+  }
+
   return (
     <>
       <PageHead
@@ -1638,30 +1665,6 @@ export default function MaterialsPage({
             )}
           </div>
         </Modal>
-      )}
-
-      {viewer && profile.role === 'student' && (
-        <Suspense
-          fallback={
-            <div className="reader-overlay">
-              <div
-                className="reader-shell"
-                style={{ padding: '24px', textAlign: 'center', justifyContent: 'center' }}
-              >
-                <p>Menyiapkan penampil PDF...</p>
-              </div>
-            </div>
-          }
-        >
-          <MaterialPdfReader
-            materialId={viewer.material.id}
-            title={viewer.material.title}
-            url={viewer.url}
-            initialProgress={readingProgressMap.get(viewer.material.id)}
-            onProgressChanged={onReadingProgressChanged}
-            onClose={() => closeOverlay('viewer')}
-          />
-        </Suspense>
       )}
 
       {viewer && profile.role !== 'student' && (

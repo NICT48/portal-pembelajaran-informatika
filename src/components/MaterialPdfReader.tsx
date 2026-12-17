@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { Document, Page, pdfjs } from 'react-pdf'
 import { saveReadingProgress, type ReadingProgress } from '../lib/readingProgress'
 
@@ -133,8 +132,8 @@ export default function MaterialPdfReader({
   const renderedWidth = Math.round(containerWidth * zoom)
   const shouldPreloadNext = totalPages > 0 && renderedPage === page && page < totalPages
 
-  const readerContent = (
-    <div className="reader-overlay">
+  return (
+    <div className="reader-overlay reader-inline">
       <div className="reader-shell">
         <header className="reader-header">
           <div>
@@ -160,8 +159,8 @@ export default function MaterialPdfReader({
             <a href={url} target="_blank" rel="noreferrer">
               Tab baru
             </a>
-            <button type="button" onClick={onClose} aria-label="Tutup">
-              ×
+            <button type="button" className="reader-back-btn" onClick={onClose} aria-label="Kembali ke daftar materi">
+              ← Kembali
             </button>
           </div>
         </header>
@@ -273,7 +272,5 @@ export default function MaterialPdfReader({
       </div>
     </div>
   )
-
-  if (typeof document === 'undefined') return readerContent
-  return createPortal(readerContent, document.body)
 }
+
