@@ -243,7 +243,7 @@ export default function QuizzesPage({
     } finally {
       setSubmittingQuiz(false)
     }
-  }, [activeQuiz, studentAnswers, submittingQuiz, profile.id, loadAll, toastSuccess, toastError])
+  }, [activeQuiz, studentAnswers, submittingQuiz, profile.id, activeQuizKey, loadAll, toastSuccess, toastError])
 
   const submitAnswersRef = useRef(submitStudentAnswersNow)
   useEffect(() => {

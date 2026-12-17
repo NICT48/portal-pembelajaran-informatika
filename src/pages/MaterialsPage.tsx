@@ -119,7 +119,7 @@ export default function MaterialsPage({
     } else {
       activeOverlayRef.current = null
     }
-  }, [])
+  }, [activeMaterialKey])
 
   const openChapter = useCallback((chapterName: string) => {
     setSelectedChapter(chapterName)
@@ -171,7 +171,7 @@ export default function MaterialsPage({
 
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
-  }, [])
+  }, [activeMaterialKey])
 
   const [summaries, setSummaries] = useState<TeacherReadingSummary[]>([])
   const [summaryModal, setSummaryModal] = useState<Material | null>(null)
