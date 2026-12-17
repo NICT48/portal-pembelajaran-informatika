@@ -38,6 +38,14 @@ export default function MaterialPdfReader({
   const savingRef = useRef(false)
   const onProgressChangedRef = useRef(onProgressChanged)
 
+  // Mode Fokus Baca: sembunyikan sidebar, header tetap tampil (sama seperti Mode Fokus Kuis)
+  useEffect(() => {
+    document.body.dataset.examFocus = 'true'
+    return () => {
+      delete document.body.dataset.examFocus
+    }
+  }, [])
+
   useEffect(() => {
     onProgressChangedRef.current = onProgressChanged
   }, [onProgressChanged])
