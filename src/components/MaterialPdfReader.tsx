@@ -131,11 +131,40 @@ export default function MaterialPdfReader({
     return () => window.clearTimeout(timer)
   }, [page, totalPages, persist])
 
-  async function nextPage() {
+  const nextPage = useCallback(async () => {
+    if (!totalPages) return
     const next = Math.min(totalPages, page + 1)
     setPage(next)
     if (next === totalPages) await persist(next, true)
-  }
+  }, [totalPages, page, persist])
+
+  // Shortcut keyboard Mode Fokus Baca: panah kiri/kanan (halaman), +/- (zoom), Esc (kembali)
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase()
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return
+
+      if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        void nextPage()
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        setPage((value) => Math.max(1, value - 1))
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault()
+        setZoom((value) => Math.min(1.6, Number((value + 0.1).toFixed(1))))
+      } else if (e.key === '-') {
+        e.preventDefault()
+        setZoom((value) => Math.max(0.7, Number((value - 0.1).toFixed(1))))
+      } else if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [nextPage, onClose])
 
   const renderedWidth = Math.round(containerWidth * zoom)
   const shouldPreloadNext = totalPages > 0 && renderedPage === page && page < totalPages

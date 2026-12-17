@@ -34,6 +34,26 @@ function emptyDraftQuestion(): DraftQuestion {
   }
 }
 
+function hashSeed(input: string): number {
+  let h = 2166136261
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+
+function seededShuffle<T>(items: T[], seedStr: string): T[] {
+  const result = [...items]
+  let seed = hashSeed(seedStr)
+  for (let i = result.length - 1; i > 0; i--) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    const j = seed % (i + 1)
+    ;[result[i], result[j]] = [result[j], result[i]]
+  }
+  return result
+}
+
 function formatSeconds(totalSeconds: number) {
   const mins = Math.floor(Math.max(0, totalSeconds) / 60)
   const secs = Math.max(0, totalSeconds) % 60
@@ -376,7 +396,7 @@ export default function QuizzesPage({
           quizEndsAtRef.current = Date.now() + q.duration_minutes * 60_000
           setStudentAnswers({})
           setCurrentQuestionIdx(0)
-          setActiveQuestions(qs)
+          setActiveQuestions(seededShuffle(qs, `${profile.id}:${q.id}`))
           setSecondsLeft(q.duration_minutes * 60)
           setActiveQuiz(q)
           window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -572,11 +592,14 @@ export default function QuizzesPage({
                         {q.question_text}
                       </p>
                       <div className="quiz-options-grid">
-                        {q.options.map((opt, oIdx) => {
-                          const checked = studentAnswers[q.id] === oIdx
+                        {seededShuffle(
+                          q.options.map((opt, originalIndex) => ({ opt, originalIndex })),
+                          `${profile.id}:${q.id}`
+                        ).map(({ opt, originalIndex }, displayIdx) => {
+                          const checked = studentAnswers[q.id] === originalIndex
                           return (
                             <label
-                              key={oIdx}
+                              key={originalIndex}
                               className={`quiz-option-card ${checked ? 'selected' : ''}`}
                             >
                               <input
@@ -585,10 +608,10 @@ export default function QuizzesPage({
                                 checked={checked}
                                 onChange={() => {
                                   setCurrentQuestionIdx(idx)
-                                  setStudentAnswers((prev) => ({ ...prev, [q.id]: oIdx }))
+                                  setStudentAnswers((prev) => ({ ...prev, [q.id]: originalIndex }))
                                 }}
                               />
-                              <span className="quiz-option-letter">{OPTION_LETTERS[oIdx]}</span>
+                              <span className="quiz-option-letter">{OPTION_LETTERS[displayIdx]}</span>
                               <span className="quiz-option-text">{opt}</span>
                             </label>
                           )
