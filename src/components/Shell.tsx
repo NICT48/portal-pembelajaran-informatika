@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Profile } from '../lib/types'
+import PortalGuideModal from './PortalGuideModal'
 
 interface NavGroup {
   label: string
@@ -198,6 +199,7 @@ export default function Shell({
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(false)
   const [dark, setDark] = useState(() => {
     if (typeof window === 'undefined') return false
     return localStorage.getItem('portal_theme') === 'dark'
@@ -274,6 +276,23 @@ export default function Shell({
             </div>
           ))}
         </nav>
+        <button
+          type="button"
+          className="guide-btn"
+          onClick={() => {
+            setOpen(false)
+            setGuideOpen(true)
+          }}
+        >
+          <span className="logout-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M9.6 9.3a2.5 2.5 0 0 1 4.7.9c0 1.6-2.3 2-2.3 3.4" />
+              <path d="M12 17h.01" />
+            </svg>
+          </span>
+          <span>Panduan</span>
+        </button>
         <button type="button" className="logout" onClick={() => supabase.auth.signOut()}>
           <span className="logout-ico" aria-hidden="true">
             <LogoutIcon />
@@ -323,6 +342,7 @@ export default function Shell({
         </header>
         <section className="content">{children}</section>
       </main>
+      {guideOpen && <PortalGuideModal role={profile.role} onClose={() => setGuideOpen(false)} />}
     </div>
   )
 }
