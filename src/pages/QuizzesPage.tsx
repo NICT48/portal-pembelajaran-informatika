@@ -395,7 +395,13 @@ export default function QuizzesPage({
       const qs = await listQuizReviewForStudent(q.id)
       setReviewData({ quiz: q, attempt, questions: qs })
     } catch (err) {
-      toastError(err instanceof Error ? err.message : 'Gagal membuka pembahasan hasil kuis.')
+      // Tetap buka modal skor meskipun pembahasan masih dikunci sebelum tenggat due_at
+      const isLockedBeforeDue = Boolean(q.due_at && Date.now() <= new Date(q.due_at).getTime())
+      if (isLockedBeforeDue) {
+        setReviewData({ quiz: q, attempt, questions: [] })
+      } else {
+        toastError(err instanceof Error ? err.message : 'Gagal membuka pembahasan hasil kuis.')
+      }
     } finally {
       setLoadingModal(false)
     }
@@ -1148,7 +1154,13 @@ export default function QuizzesPage({
               </div>
 
               {reviewData.questions.length === 0 ? (
-                <Empty text="Detail soal pembahasan belum tersedia." />
+                <Empty
+                  text={
+                    reviewData.quiz.due_at && Date.now() <= new Date(reviewData.quiz.due_at).getTime()
+                      ? `Pembahasan dan kunci jawaban baru dapat dilihat setelah tenggat waktu kuis berakhir pada ${date(reviewData.quiz.due_at)}.`
+                      : 'Detail soal pembahasan belum tersedia.'
+                  }
+                />
               ) : (
                 <div
                   style={{
