@@ -34,9 +34,18 @@ function PortalApp() {
   const { toastSuccess, toastError } = useToast()
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
+  const ACTIVE_PAGE_KEY = 'portal_active_page'
   const [page, setPage] = useState(() => {
-    if (typeof window !== 'undefined' && typeof window.history.state?.portalPage === 'string') {
-      return window.history.state.portalPage
+    if (typeof window !== 'undefined') {
+      if (typeof window.history.state?.portalPage === 'string') {
+        return window.history.state.portalPage
+      }
+      try {
+        const saved = window.sessionStorage.getItem(ACTIVE_PAGE_KEY)
+        if (saved) return saved
+      } catch {
+        // Abaikan jika sessionStorage dibatasi
+      }
     }
     return 'Beranda'
   })
@@ -58,6 +67,11 @@ function PortalApp() {
   const currentPageRef = useRef(page)
   useEffect(() => {
     currentPageRef.current = page
+    try {
+      window.sessionStorage.setItem(ACTIVE_PAGE_KEY, page)
+    } catch {
+      // Abaikan
+    }
   }, [page])
 
   // Sinkronisasi perpindahan menu dengan riwayat peramban (tombol Back Android)
@@ -219,6 +233,14 @@ function PortalApp() {
       if (event === 'PASSWORD_RECOVERY') {
         setRecoveryOpen(true)
       }
+      if (event === 'SIGNED_OUT') {
+        try {
+          window.sessionStorage.removeItem(ACTIVE_PAGE_KEY)
+        } catch {
+          // Abaikan
+        }
+        setPage('Beranda')
+      }
     })
     return () => data.subscription.unsubscribe()
   }, [])
@@ -229,7 +251,6 @@ function PortalApp() {
     } else {
       setProfile(null)
       setReadingProgress([])
-      setPage('Beranda')
       setLoading(false)
     }
   }, [session, reload])
