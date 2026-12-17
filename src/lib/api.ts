@@ -201,6 +201,28 @@ export async function createAssignment(args: {
 }
 
 export async function deleteAssignment(id: string) {
+  // 1. Bersihkan berkas fisik jawaban santri di bucket submissions sebelum hapus tugas
+  const { data: subs } = await supabase
+    .from('submissions')
+    .select('file_path')
+    .eq('assignment_id', id)
+
+  const filePaths = (subs || [])
+    .map((row) => (row as { file_path?: string | null }).file_path?.trim() || '')
+    .filter((p) => p.length > 0)
+
+  if (filePaths.length > 0) {
+    for (let i = 0; i < filePaths.length; i += 100) {
+      const batch = filePaths.slice(i, i + 100)
+      try {
+        await supabase.storage.from('submissions').remove(batch)
+      } catch {
+        // Abaikan error Storage agar penghapusan tugas tidak tersangkut
+      }
+    }
+  }
+
+  // 2. Hapus tugas (cascade menghapus baris submissions terkait di DB)
   const { error } = await supabase.from('assignments').delete().eq('id', id)
   if (error) throw error
 }

@@ -269,19 +269,48 @@ export default function UsersPage({
     if (busyId) return
     setConfirmState({
       title: 'Hapus Akun Santri Permanen',
-      message: `Hapus permanen akun santri "${s.full_name}" (${s.email})?\n\nSeluruh riwayat pengumpulan tugas dan progres membaca santri ini juga akan dihapus.`,
+      message: `Hapus permanen akun santri "${s.full_name}" (${s.email})?\n\nSeluruh berkas pengumpulan tugas di Storage, riwayat tugas, dan progres membaca santri ini juga akan dihapus.`,
       confirmText: 'Hapus Permanen',
       danger: true,
       onConfirm: async () => {
         setConfirmState(null)
         setBusyId(s.id)
         try {
+          // 1. Ambil daftar berkas fisik milik santri di bucket submissions
+          const { data: studentSubs } = await supabase
+            .from('submissions')
+            .select('file_path')
+            .eq('student_id', s.id)
+
+          const filePaths = (studentSubs || [])
+            .map((row) => (row as { file_path?: string | null }).file_path?.trim() || '')
+            .filter((p) => p.length > 0)
+
+          // 2. Hapus berkas dari Storage per batch maks 100 item
+          //    (dibungkus try/catch agar tetap lanjut bila berkas sudah terhapus manual)
+          if (filePaths.length > 0) {
+            for (let i = 0; i < filePaths.length; i += 100) {
+              const batch = filePaths.slice(i, i + 100)
+              try {
+                await supabase.storage.from('submissions').remove(batch)
+              } catch {
+                // Abaikan error Storage agar penghapusan akun tidak tersangkut
+              }
+            }
+          }
+
+          // 3. Hapus akun santri (cascade menghapus submissions & progres baca di DB)
           const { error } = await supabase.rpc('teacher_delete_student', {
             p_student_id: s.id,
           })
           if (error) throw error
+
           setSelectedIds((prev) => prev.filter((id) => id !== s.id))
-          toastSuccess(`Akun "${s.full_name}" berhasil dihapus.`)
+          toastSuccess(
+            filePaths.length > 0
+              ? `Akun "${s.full_name}" dan ${filePaths.length} berkas tugas berhasil dihapus.`
+              : `Akun "${s.full_name}" berhasil dihapus.`
+          )
           reload()
         } catch (err) {
           toastError(
