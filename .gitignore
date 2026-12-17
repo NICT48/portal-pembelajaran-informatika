@@ -3,3 +3,27 @@ dist
 .env
 .env.local
 .DS_Store
+# Dependencies & build output
+node_modules
+dist
+dev-dist
+.wrangler
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor & OS files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
