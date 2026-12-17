@@ -6,9 +6,21 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          'react-vendor': ['react', 'react-dom'],
-          'supabase-vendor': ['@supabase/supabase-js'],
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (id.includes('pdfjs-dist') || id.includes('react-pdf')) {
+            return 'pdf-vendor'
+          }
+          if (id.includes('@supabase')) {
+            return 'supabase-vendor'
+          }
+          if (
+            id.includes('react-dom') ||
+            id.includes('scheduler') ||
+            /[\\/]node_modules[\\/]react[\\/]/.test(id)
+          ) {
+            return 'react-vendor'
+          }
         },
       },
     },
@@ -69,4 +81,3 @@ export default defineConfig({
     }),
   ],
 })
-
