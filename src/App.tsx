@@ -26,6 +26,7 @@ const AssignmentsPage = lazy(() => import('./pages/AssignmentsPage'))
 const QuizzesPage = lazy(() => import('./pages/QuizzesPage'))
 const SubmissionsPage = lazy(() => import('./pages/SubmissionsPage'))
 const StoragePage = lazy(() => import('./pages/StoragePage'))
+const GradesSummaryPage = lazy(() => import('./pages/GradesSummaryPage'))
 
 function PortalApp() {
   const { toastSuccess, toastError } = useToast()
@@ -357,6 +358,16 @@ function PortalApp() {
         profile={profile}
         submissions={submissions}
         reload={reloadSubmissions}
+      />
+    )
+  }
+  if (page === 'Rekap Nilai' && profile.role === 'teacher') {
+    content = (
+      <GradesSummaryPage
+        students={students}
+        classes={classes}
+        assignments={assignments}
+        submissions={submissions}
       />
     )
   }

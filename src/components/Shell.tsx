@@ -10,7 +10,7 @@ interface NavGroup {
 const teacherGroups: NavGroup[] = [
   { label: 'Utama', items: ['Beranda'] },
   { label: 'Pembelajaran', items: ['Kelas', 'Materi PDF'] },
-  { label: 'Evaluasi', items: ['Tugas', 'Kuis', 'Pengumpulan'] },
+  { label: 'Evaluasi', items: ['Tugas', 'Kuis', 'Pengumpulan', 'Rekap Nilai'] },
   { label: 'Sistem', items: ['Pengguna', 'Storage'] },
 ]
 
@@ -69,6 +69,16 @@ function NavIcon({ name }: { name: string }) {
           <path d="M7.2 8.2 3.2 12l4 3.8" />
           <path d="M16.8 8.2 20.8 12l-4 3.8" />
           <path d="M13 6.2 9.4 12.4h3.2L11 17.8l4.2-6.2h-3.1L13 6.2Z" />
+        </svg>
+      )
+
+    case 'Rekap Nilai':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 19.5h16" />
+          <rect x="6" y="11" width="3" height="6.5" rx="0.8" />
+          <rect x="10.5" y="7" width="3" height="10.5" rx="0.8" />
+          <rect x="15" y="4.5" width="3" height="13" rx="0.8" />
         </svg>
       )
 

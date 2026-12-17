@@ -2935,7 +2935,9 @@ tbody tr {
     grid-template-columns: 1fr;
   }
 }
-/* Fix: tombol Keluar selalu terlihat di mobile (toolbar browser dinamis) */
+
+/* ==================== FINAL POLISH (MOBILE DRAWER, PDF FOCUS, DARK MODE) ==================== */
+/* 1. Pastikan tombol Keluar di drawer mobile selalu terlihat di atas toolbar browser */
 @media (max-width: 768px) {
   .sidebar {
     top: 0;
@@ -2967,302 +2969,171 @@ tbody tr {
     z-index: 2;
   }
 }
-/* Fix: PDF reader selalu fullscreen di atas header & footer navigasi selalu terlihat di mobile */
-@media (max-width: 768px) {
-  .reader-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 100;
-    padding: 0;
-  }
 
-  .reader-shell {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: auto;
-    max-height: 100dvh;
-    border-radius: 0;
-    border: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-
-  .reader-header {
-    flex-shrink: 0;
-  }
-
-  .reader-document {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    padding: var(--space-2);
-  }
-
-  .reader-footer {
-    flex-shrink: 0;
-    flex-wrap: wrap;
-    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
-  }
-
-  .reader-footer button {
-    min-height: 42px;
-    flex: 1;
-  }
-
-  .reader-progress-bar {
-    order: -1;
-    flex-basis: 100%;
-  }
-}
-
-
-/* Fix 1: Sinkronisasi warna Mode Gelap pada PDF Reader */
-[data-theme='dark'] .reader-overlay {
-  background: rgba(3, 12, 9, 0.86);
-}
-
-[data-theme='dark'] .reader-shell {
-  background: var(--surface-strong, #0d1f18);
-  border-color: var(--border, rgba(52, 211, 153, 0.18));
-  color: var(--text, #e6f4ee);
-}
-
-[data-theme='dark'] .reader-header {
-  background: var(--surface, #0f241c);
-  border-bottom: 1px solid var(--border, rgba(52, 211, 153, 0.18));
-  color: var(--text, #e6f4ee);
-}
-
-[data-theme='dark'] .reader-header small {
-  color: var(--muted, #94b8aa);
-}
-
-[data-theme='dark'] .reader-actions span {
-  color: var(--text, #e6f4ee);
-  font-weight: 600;
-}
-
-[data-theme='dark'] .reader-actions button,
-[data-theme='dark'] .reader-actions a {
-  background: var(--surface-soft, rgba(16, 185, 129, 0.12));
-  border: 1px solid var(--border, rgba(52, 211, 153, 0.28));
-  color: var(--text, #e6f4ee);
-}
-
-[data-theme='dark'] .reader-actions a {
-  background: rgba(16, 185, 129, 0.16);
-  border-color: rgba(52, 211, 153, 0.36);
-  color: #34d399;
-}
-
-[data-theme='dark'] .reader-document {
-  background: #081510;
-}
-
-[data-theme='dark'] .reader-message {
-  background: rgba(16, 185, 129, 0.16);
-  color: #a7f3d0;
-  border-bottom: 1px solid rgba(52, 211, 153, 0.24);
-}
-
-[data-theme='dark'] .reader-footer {
-  background: var(--surface, #0f241c);
-  border-top: 1px solid var(--border, rgba(52, 211, 153, 0.18));
-}
-
-[data-theme='dark'] .reader-footer button {
-  background: var(--surface-soft, rgba(255, 255, 255, 0.06));
-  border: 1px solid var(--border, rgba(52, 211, 153, 0.28));
-  color: var(--text, #e6f4ee);
-}
-
-[data-theme='dark'] .reader-footer button:disabled {
-  opacity: 0.45;
-}
-
-[data-theme='dark'] .reader-progress-bar {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-[data-theme='dark'] .reader-progress-bar span {
-  background: var(--accent, #10b981);
-}
-
-/* Fix 2: Selaraskan tampilan tombol "Keluar Ujian" pada Mode Fokus Kuis */
-.exam-focus-inline .page-head .danger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 10px 18px;
-  border-radius: var(--radius-md, 12px);
-  font-weight: 600;
-  font-size: 13.5px;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #b91c1c;
-  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
-}
-
-.exam-focus-inline .page-head .danger:hover {
-  background: #fee2e2;
-  border-color: #f87171;
-}
-
-[data-theme='dark'] .exam-focus-inline .page-head .danger {
-  background: rgba(239, 68, 68, 0.14);
-  border: 1px solid rgba(248, 113, 113, 0.45);
-  color: #fca5a5;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
-}
-
-[data-theme='dark'] .exam-focus-inline .page-head .danger:hover {
-  background: rgba(239, 68, 68, 0.24);
-  border-color: rgba(248, 113, 113, 0.7);
-  color: #fecaca;
-}
-
-@media (max-width: 768px) {
-  .exam-focus-inline .page-head .danger {
-    width: 100%;
-  }
-}
-
-
-/* Fix Lengkap: PDF Reader selalu di atas Sidebar & Header (Desktop + Mobile) */
-.reader-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1200;
-  padding: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-.reader-shell {
+/* 2. Pembaca PDF menyatu (inline) + Mode Fokus Baca (ruang baca maksimal) */
+.reader-overlay.reader-inline {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  padding: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  display: block;
   width: 100%;
-  max-width: 960px;
-  height: calc(100vh - 40px);
-  height: calc(100dvh - 40px);
+}
+
+.reader-overlay.reader-inline .reader-shell {
+  position: static;
+  inset: auto;
+  width: 100%;
+  max-width: none;
+  height: calc(100vh - 116px);
+  height: calc(100dvh - 116px);
+  min-height: 460px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 18px;
 }
 
-.reader-header {
+.reader-overlay.reader-inline .reader-header,
+.reader-overlay.reader-inline .reader-footer {
   flex-shrink: 0;
 }
 
-.reader-document {
+.reader-overlay.reader-inline .reader-document {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
 
-.reader-footer {
-  flex-shrink: 0;
-}
-
-@media (max-width: 768px) {
-  .reader-overlay {
-    padding: 0;
-    align-items: stretch;
-    justify-content: stretch;
-  }
-
-  .reader-shell {
-    max-width: none;
-    height: 100vh;
-    height: 100dvh;
-    border-radius: 0;
-    border: 0;
-  }
-}
-
-/* Fix Mode Gelap PDF Reader */
-[data-theme='dark'] .reader-overlay {
-  background: rgba(3, 12, 9, 0.86);
-}
-
-[data-theme='dark'] .reader-shell {
-  background: var(--surface-strong, #0d1f18);
-  border-color: var(--border, rgba(52, 211, 153, 0.18));
-  color: var(--text, #e6f4ee);
-}
-
-[data-theme='dark'] .reader-header {
-  background: var(--surface, #0f241c);
-  border-bottom: 1px solid var(--border, rgba(52, 211, 153, 0.18));
-  color: var(--text, #e6f4ee);
-}
-
-[data-theme='dark'] .reader-header small {
-  color: var(--muted, #94b8aa);
-}
-
-[data-theme='dark'] .reader-actions span {
-  color: var(--text, #e6f4ee);
+.reader-back-btn {
+  white-space: nowrap;
   font-weight: 600;
 }
 
-[data-theme='dark'] .reader-actions button,
-[data-theme='dark'] .reader-actions a {
-  background: var(--surface-soft, rgba(16, 185, 129, 0.12));
-  border: 1px solid var(--border, rgba(52, 211, 153, 0.28));
-  color: var(--text, #e6f4ee);
+body[data-exam-focus='true'] .content:has(.reader-overlay.reader-inline) {
+  padding: 0;
+  max-width: none;
 }
 
-[data-theme='dark'] .reader-actions a {
-  background: rgba(16, 185, 129, 0.16);
-  border-color: rgba(52, 211, 153, 0.36);
+body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-shell {
+  height: calc(100vh - 64px);
+  height: calc(100dvh - 64px);
+  min-height: 0;
+  border-radius: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  box-shadow: none;
+}
+
+body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-header {
+  padding: 8px 16px;
+}
+
+body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-document {
+  padding: 10px 12px;
+}
+
+body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-footer {
+  padding: 8px 16px;
+}
+
+@media (max-width: 768px) {
+  body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-shell {
+    height: calc(100vh - 60px);
+    height: calc(100dvh - 60px);
+  }
+
+  body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-header {
+    padding: 8px 12px;
+  }
+
+  body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-footer {
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+    flex-wrap: wrap;
+  }
+
+  body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-footer button {
+    min-height: 42px;
+    flex: 1;
+  }
+
+  body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-progress-bar {
+    order: -1;
+    flex-basis: 100%;
+  }
+}
+
+/* 3. Mode Gelap PDF Reader */
+[data-theme='dark'] .reader-overlay.reader-inline .reader-shell {
+  background: var(--surface-strong);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .reader-overlay.reader-inline .reader-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .reader-overlay.reader-inline .reader-header small {
+  color: var(--text-muted);
+}
+
+[data-theme='dark'] .reader-overlay.reader-inline .reader-actions span {
+  color: var(--text);
+  font-weight: 600;
+}
+
+[data-theme='dark'] .reader-overlay.reader-inline .reader-actions button,
+[data-theme='dark'] .reader-overlay.reader-inline .reader-actions a {
+  background: var(--surface-soft);
+  border: 1px solid var(--border-input);
+  color: var(--text);
+}
+
+[data-theme='dark'] .reader-overlay.reader-inline .reader-actions a {
+  background: var(--accent-subtle);
+  border-color: var(--accent-border);
   color: #34d399;
 }
 
-[data-theme='dark'] .reader-document {
+[data-theme='dark'] .reader-overlay.reader-inline .reader-document {
   background: #081510;
 }
 
-[data-theme='dark'] .reader-message {
+[data-theme='dark'] .reader-overlay.reader-inline .reader-message {
   background: rgba(16, 185, 129, 0.16);
   color: #a7f3d0;
   border-bottom: 1px solid rgba(52, 211, 153, 0.24);
 }
 
-[data-theme='dark'] .reader-footer {
-  background: var(--surface, #0f241c);
-  border-top: 1px solid var(--border, rgba(52, 211, 153, 0.18));
+[data-theme='dark'] .reader-overlay.reader-inline .reader-footer {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
 }
 
-[data-theme='dark'] .reader-footer button {
-  background: var(--surface-soft, rgba(255, 255, 255, 0.06));
-  border: 1px solid var(--border, rgba(52, 211, 153, 0.28));
-  color: var(--text, #e6f4ee);
+[data-theme='dark'] .reader-overlay.reader-inline .reader-footer button {
+  background: var(--surface-soft);
+  border: 1px solid var(--border-input);
+  color: var(--text);
 }
 
-[data-theme='dark'] .reader-footer button:disabled {
+[data-theme='dark'] .reader-overlay.reader-inline .reader-footer button:disabled {
   opacity: 0.45;
 }
 
-[data-theme='dark'] .reader-progress-bar {
+[data-theme='dark'] .reader-overlay.reader-inline .reader-progress-bar {
   background: rgba(255, 255, 255, 0.12);
 }
 
-[data-theme='dark'] .reader-progress-bar span {
-  background: var(--accent, #10b981);
-}
-
-/* Fix: Selaraskan tombol "Keluar Ujian" pada Mode Fokus Kuis */
+/* 4. Selaraskan tampilan tombol "Keluar Ujian" pada Mode Fokus Kuis */
 .exam-focus-inline .page-head .danger {
   display: inline-flex;
   align-items: center;
@@ -3270,7 +3141,7 @@ tbody tr {
   gap: 8px;
   min-height: 44px;
   padding: 10px 18px;
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--radius-md);
   font-weight: 600;
   font-size: 13.5px;
   background: #fef2f2;
@@ -3302,183 +3173,5 @@ tbody tr {
 @media (max-width: 768px) {
   .exam-focus-inline .page-head .danger {
     width: 100%;
-  }
-}
-
-
-/* PDF Reader selalu fullscreen di desktop & laptop */
-.reader-overlay {
-  padding: 0;
-  align-items: stretch;
-  justify-content: stretch;
-}
-
-.reader-shell {
-  max-width: none;
-  width: 100%;
-  height: 100vh;
-  height: 100dvh;
-  border-radius: 0;
-  border: 0;
-}
-
-/* Pembaca PDF menyatu (inline) di dalam halaman web — tanpa popup/overlay gelap */
-.reader-overlay.reader-inline {
-  position: static !important;
-  inset: auto !important;
-  z-index: auto !important;
-  padding: 0 !important;
-  background: transparent !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  display: block !important;
-  width: 100% !important;
-}
-
-.reader-overlay.reader-inline .reader-shell {
-  position: static !important;
-  inset: auto !important;
-  width: 100% !important;
-  max-width: none !important;
-  height: calc(100vh - 116px) !important;
-  height: calc(100dvh - 116px) !important;
-  min-height: 460px;
-  border-radius: var(--radius-lg, 16px) !important;
-  border: 1px solid var(--border) !important;
-  box-shadow: var(--shadow) !important;
-  display: flex !important;
-  flex-direction: column !important;
-  overflow: hidden !important;
-}
-
-.reader-overlay.reader-inline .reader-header {
-  flex-shrink: 0;
-}
-
-.reader-overlay.reader-inline .reader-document {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.reader-overlay.reader-inline .reader-footer {
-  flex-shrink: 0;
-}
-
-.reader-back-btn {
-  white-space: nowrap;
-  font-weight: 600;
-}
-
-@media (max-width: 768px) {
-  .reader-overlay.reader-inline .reader-shell {
-    height: calc(100vh - 96px) !important;
-    height: calc(100dvh - 96px) !important;
-    min-height: 420px;
-    border-radius: var(--radius-md, 12px) !important;
-  }
-}
-
-/* Pastikan warna Mode Gelap konsisten pada pembaca PDF inline */
-[data-theme='dark'] .reader-overlay.reader-inline .reader-shell {
-  background: var(--surface-strong, #0d1f18);
-  border-color: var(--border, rgba(52, 211, 153, 0.2));
-  color: var(--text, #e6f4ee);
-}
-
-[data-theme='dark'] .reader-overlay.reader-inline .reader-header {
-  background: var(--surface, #0f241c);
-  border-bottom: 1px solid var(--border, rgba(52, 211, 153, 0.18));
-  color: var(--text, #e6f4ee);
-}
-
-[data-theme='dark'] .reader-overlay.reader-inline .reader-header small {
-  color: var(--muted, #94b8aa);
-}
-
-[data-theme='dark'] .reader-overlay.reader-inline .reader-actions span {
-  color: var(--text, #e6f4ee);
-  font-weight: 600;
-}
-
-[data-theme='dark'] .reader-overlay.reader-inline .reader-actions button,
-[data-theme='dark'] .reader-overlay.reader-inline .reader-actions a {
-  background: var(--surface-soft, rgba(16, 185, 129, 0.12));
-  border: 1px solid var(--border, rgba(52, 211, 153, 0.28));
-  color: var(--text, #e6f4ee);
-}
-
-[data-theme='dark'] .reader-overlay.reader-inline .reader-actions a {
-  background: rgba(16, 185, 129, 0.16);
-  border-color: rgba(52, 211, 153, 0.36);
-  color: #34d399;
-}
-
-[data-theme='dark'] .reader-overlay.reader-inline .reader-document {
-  background: #081510;
-}
-
-[data-theme='dark'] .reader-overlay.reader-inline .reader-footer {
-  background: var(--surface, #0f241c);
-  border-top: 1px solid var(--border, rgba(52, 211, 153, 0.18));
-}
-
-[data-theme='dark'] .reader-overlay.reader-inline .reader-footer button {
-  background: var(--surface-soft, rgba(255, 255, 255, 0.06));
-  border: 1px solid var(--border, rgba(52, 211, 153, 0.28));
-  color: var(--text, #e6f4ee);
-}
-
-[data-theme='dark'] .reader-overlay.reader-inline .reader-progress-bar {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-[data-theme='dark'] .reader-overlay.reader-inline .reader-progress-bar span {
-  background: var(--accent, #10b981);
-}
-
-
-/* Perluas area baca PDF pada Mode Fokus: rapatkan bingkai luar & rampingkan header/footer */
-body[data-exam-focus='true'] .content:has(.reader-overlay.reader-inline) {
-  padding: 0 !important;
-}
-
-body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-shell {
-  height: calc(100vh - 64px) !important;
-  height: calc(100dvh - 64px) !important;
-  min-height: 0 !important;
-  border-radius: 0 !important;
-  border: 0 !important;
-  border-top: 1px solid var(--border) !important;
-  box-shadow: none !important;
-}
-
-body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-header {
-  padding: 8px 16px !important;
-  min-height: 0 !important;
-}
-
-body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-document {
-  padding: 10px 12px !important;
-}
-
-body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-footer {
-  padding: 8px 16px !important;
-  min-height: 0 !important;
-}
-
-@media (max-width: 768px) {
-  body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-shell {
-    height: calc(100vh - 60px) !important;
-    height: calc(100dvh - 60px) !important;
-  }
-
-  body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-header {
-    padding: 8px 12px !important;
-  }
-
-  body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-footer {
-    padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
