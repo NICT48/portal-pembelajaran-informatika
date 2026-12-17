@@ -3268,3 +3268,66 @@ body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-footer {
   background: rgba(245, 158, 11, 0.24);
   color: #fcd34d;
 }
+
+/* ==========================================================================
+   TOMBOL SEKUNDER (.ghost) & PERAPIHAN AKSI REKAP NILAI
+   ========================================================================== */
+button.ghost,
+.content button.ghost,
+.modal button.ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-4);
+  min-height: 40px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+button.ghost:hover,
+.content button.ghost:hover,
+.modal button.ghost:hover {
+  background: var(--accent-subtle);
+  border-color: var(--accent-border);
+  color: var(--text);
+}
+
+button.ghost:disabled,
+.content button.ghost:disabled,
+.modal button.ghost:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.grades-head-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  .grades-head-actions {
+    width: 100%;
+  }
+
+  .grades-head-actions button {
+    flex: 1 1 100%;
+    justify-content: center;
+    min-height: 44px;
+  }
+
+  .kkm-input-wrap {
+    justify-content: space-between;
+  }
+
+  .kkm-input-wrap input {
+    text-align: right;
+  }
+}

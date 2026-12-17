@@ -262,7 +262,7 @@ export default function GradesSummaryPage({
           text="Ringkasan nilai tugas dan kuis seluruh santri aktif per kelas, klik judul kolom untuk mengurutkan."
           action={
             rows.length > 0 ? (
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <div className="grades-head-actions">
                 <button type="button" className="ghost" onClick={() => window.print()}>
                   🖨️ Cetak / Simpan PDF
                 </button>
