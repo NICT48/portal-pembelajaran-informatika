@@ -15,7 +15,9 @@ type SummaryRow = {
   finalScore: number | null
 }
 
-type StatusFilter = 'all' | 'missing_all' | 'incomplete' | 'complete'
+type StatusFilter = 'all' | 'missing_all' | 'incomplete' | 'complete' | 'below_kkm'
+type SortKey = 'name' | 'task_count' | 'task_avg' | 'quiz_count' | 'quiz_avg' | 'final'
+type SortDir = 'asc' | 'desc'
 
 export default function GradesSummaryPage({
   students,
@@ -30,6 +32,9 @@ export default function GradesSummaryPage({
 }) {
   const [classFilter, setClassFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [kkm, setKkm] = useState<number>(75)
+  const [sortKey, setSortKey] = useState<SortKey>('name')
+  const [sortDir, setSortDir] = useState<SortDir>('asc')
   const [search, setSearch] = useState('')
   const [quizzes, setQuizzes] = useState<Quiz[]>([])
   const [attempts, setAttempts] = useState<QuizAttempt[]>([])
@@ -58,6 +63,20 @@ export default function GradesSummaryPage({
       cancelled = true
     }
   }, [])
+
+  function handleSort(key: SortKey) {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setSortKey(key)
+      setSortDir(key === 'name' ? 'asc' : 'desc')
+    }
+  }
+
+  function sortIndicator(key: SortKey) {
+    if (sortKey !== key) return ''
+    return sortDir === 'asc' ? ' ▲' : ' ▼'
+  }
 
   const classMap = useMemo(() => {
     const m = new Map<string, string>()
@@ -110,7 +129,7 @@ export default function GradesSummaryPage({
   }, [students, submissions, attempts, classFilter, search, classMap])
 
   const rows = useMemo(() => {
-    return baseRows.filter((r) => {
+    const filtered = baseRows.filter((r) => {
       if (statusFilter === 'missing_all') {
         return r.submittedCount === 0 && r.quizAttemptCount === 0
       }
@@ -120,17 +139,50 @@ export default function GradesSummaryPage({
       if (statusFilter === 'complete') {
         return r.submittedCount > 0 && r.quizAttemptCount > 0
       }
+      if (statusFilter === 'below_kkm') {
+        return r.finalScore !== null && r.finalScore < kkm
+      }
       return true
     })
-  }, [baseRows, statusFilter])
+
+    const sorted = [...filtered].sort((a, b) => {
+      const mul = sortDir === 'asc' ? 1 : -1
+      if (sortKey === 'name') {
+        return a.student.full_name.localeCompare(b.student.full_name, 'id') * mul
+      }
+      const getVal = (row: SummaryRow): number | null => {
+        switch (sortKey) {
+          case 'task_count':
+            return row.submittedCount
+          case 'task_avg':
+            return row.taskAvg
+          case 'quiz_count':
+            return row.quizAttemptCount
+          case 'quiz_avg':
+            return row.quizAvg
+          case 'final':
+            return row.finalScore
+        }
+      }
+      const va = getVal(a)
+      const vb = getVal(b)
+      if (va === null && vb === null) return 0
+      if (va === null) return 1
+      if (vb === null) return -1
+      return (va - vb) * mul
+    })
+
+    return sorted
+  }, [baseRows, statusFilter, kkm, sortKey, sortDir])
 
   const stats = useMemo(() => {
     const scored = baseRows.map((r) => r.finalScore).filter((v): v is number => v !== null)
     const missingCount = baseRows.filter(
       (r) => r.submittedCount === 0 && r.quizAttemptCount === 0
     ).length
+    const belowKkmCount = scored.filter((v) => v < kkm).length
     if (scored.length === 0) {
-      return { avg: null, highest: null, lowest: null, missingCount }
+      return { avg: null, highest: null, lowest: null, missingCount, belowKkmCount: 0 }
     }
     const sum = scored.reduce((acc, v) => acc + v, 0)
     return {
@@ -138,8 +190,9 @@ export default function GradesSummaryPage({
       highest: Math.max(...scored),
       lowest: Math.min(...scored),
       missingCount,
+      belowKkmCount,
     }
-  }, [baseRows])
+  }, [baseRows, kkm])
 
   const activeClassName = classFilter ? classMap.get(classFilter) || 'Kelas Terpilih' : 'Semua Kelas'
   const printDate = new Date().toLocaleDateString('id-ID', {
@@ -161,6 +214,7 @@ export default function GradesSummaryPage({
       'Kuis Dikerjakan',
       'Rata-rata Kuis',
       'Nilai Akhir Gabungan',
+      `Status (KKM ${kkm})`,
     ]
     const csvRows = rows.map((r, idx) => [
       idx + 1,
@@ -173,6 +227,7 @@ export default function GradesSummaryPage({
       r.quizAttemptCount,
       r.quizAvg !== null ? r.quizAvg.toFixed(1) : '',
       r.finalScore !== null ? r.finalScore.toFixed(1) : '',
+      r.finalScore === null ? 'Belum Ada Nilai' : r.finalScore >= kkm ? 'Tuntas' : 'Perlu Remedial',
     ])
     const dateStamp = new Date().toISOString().slice(0, 10)
     const classSlug = classFilter
@@ -181,20 +236,30 @@ export default function GradesSummaryPage({
     downloadCsvFile(`rekap-nilai-terpadu-${classSlug}-${dateStamp}.csv`, headers, csvRows)
   }
 
+  function renderScoreBadge(score: number | null) {
+    if (score === null) return '-'
+    const pass = score >= kkm
+    return (
+      <span className={`kkm-badge ${pass ? 'pass' : 'fail'}`}>
+        {score.toFixed(1)}
+      </span>
+    )
+  }
+
   return (
     <div className="grades-summary-page">
       <div className="print-only-header">
         <h1>Rekap Nilai Terpadu — {activeClassName}</h1>
         <p>
-          Dicetak pada {printDate} · Total {rows.length} santri · {assignments.length} tugas ·{' '}
-          {quizzes.length} kuis
+          Dicetak pada {printDate} · KKM {kkm} · Total {rows.length} santri · {assignments.length}{' '}
+          tugas · {quizzes.length} kuis
         </p>
       </div>
 
       <div className="no-print">
         <PageHead
           title="Rekap Nilai Terpadu"
-          text="Ringkasan nilai tugas dan kuis seluruh santri aktif per kelas, siap diunduh atau dicetak untuk rekap semester."
+          text="Ringkasan nilai tugas dan kuis seluruh santri aktif per kelas, klik judul kolom untuk mengurutkan."
           action={
             rows.length > 0 ? (
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -228,8 +293,10 @@ export default function GradesSummaryPage({
           <span>Tertinggi / Terendah</span>
         </div>
         <div className="stat">
-          <b>{stats.missingCount}</b>
-          <span>Belum Ada Nilai</span>
+          <b>
+            {stats.belowKkmCount} / {stats.missingCount}
+          </b>
+          <span>Di Bawah KKM / Kosong</span>
         </div>
       </div>
 
@@ -252,10 +319,21 @@ export default function GradesSummaryPage({
           onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
         >
           <option value="all">Semua status</option>
+          <option value="below_kkm">Di bawah KKM ({kkm})</option>
           <option value="missing_all">Belum mengerjakan apa pun</option>
           <option value="incomplete">Belum lengkap (tugas/kuis kosong)</option>
           <option value="complete">Lengkap (ada tugas & kuis)</option>
         </select>
+        <label className="kkm-input-wrap" title="Batas ketuntasan (KKM)">
+          <span>KKM</span>
+          <input
+            type="number"
+            min={0}
+            max={100}
+            value={kkm}
+            onChange={(e) => setKkm(Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
+          />
+        </label>
       </div>
 
       {error && <p className="notice error">{error}</p>}
@@ -270,13 +348,53 @@ export default function GradesSummaryPage({
             <thead>
               <tr>
                 <th>No</th>
-                <th>Nama Santri</th>
+                <th>
+                  <button type="button" className="sort-th-btn" onClick={() => handleSort('name')}>
+                    Nama Santri{sortIndicator('name')}
+                  </button>
+                </th>
                 <th>Kelas</th>
-                <th>Tugas</th>
-                <th>Rata-rata Tugas</th>
-                <th>Kuis</th>
-                <th>Rata-rata Kuis</th>
-                <th>Nilai Akhir</th>
+                <th>
+                  <button
+                    type="button"
+                    className="sort-th-btn"
+                    onClick={() => handleSort('task_count')}
+                  >
+                    Tugas{sortIndicator('task_count')}
+                  </button>
+                </th>
+                <th>
+                  <button
+                    type="button"
+                    className="sort-th-btn"
+                    onClick={() => handleSort('task_avg')}
+                  >
+                    Rata-rata Tugas{sortIndicator('task_avg')}
+                  </button>
+                </th>
+                <th>
+                  <button
+                    type="button"
+                    className="sort-th-btn"
+                    onClick={() => handleSort('quiz_count')}
+                  >
+                    Kuis{sortIndicator('quiz_count')}
+                  </button>
+                </th>
+                <th>
+                  <button
+                    type="button"
+                    className="sort-th-btn"
+                    onClick={() => handleSort('quiz_avg')}
+                  >
+                    Rata-rata Kuis{sortIndicator('quiz_avg')}
+                  </button>
+                </th>
+                <th>
+                  <button type="button" className="sort-th-btn" onClick={() => handleSort('final')}>
+                    Nilai Akhir{sortIndicator('final')}
+                  </button>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -290,12 +408,10 @@ export default function GradesSummaryPage({
                   <td>
                     {r.submittedCount} ({r.gradedTaskCount} dinilai)
                   </td>
-                  <td>{r.taskAvg !== null ? r.taskAvg.toFixed(1) : '-'}</td>
+                  <td>{renderScoreBadge(r.taskAvg)}</td>
                   <td>{r.quizAttemptCount}</td>
-                  <td>{r.quizAvg !== null ? r.quizAvg.toFixed(1) : '-'}</td>
-                  <td>
-                    <b>{r.finalScore !== null ? r.finalScore.toFixed(1) : '-'}</b>
-                  </td>
+                  <td>{renderScoreBadge(r.quizAvg)}</td>
+                  <td>{renderScoreBadge(r.finalScore)}</td>
                 </tr>
               ))}
             </tbody>

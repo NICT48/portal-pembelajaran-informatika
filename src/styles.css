@@ -3277,3 +3277,85 @@ body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-footer {
     font-weight: 700 !important;
   }
 }
+
+/* ==========================================================================
+   SORTABLE TABLE & KKM BADGES (Rekap Nilai & Nilai Saya)
+   ========================================================================== */
+.sort-th-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  padding: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sort-th-btn:hover {
+  color: #059669;
+}
+
+.kkm-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.kkm-input-wrap input {
+  width: 58px;
+  border: 0;
+  padding: 8px 0;
+  background: transparent;
+  color: var(--text);
+  font-weight: 700;
+  text-align: center;
+  outline: none;
+}
+
+.kkm-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.kkm-badge.pass {
+  background: rgba(5, 150, 105, 0.14);
+  color: #047857;
+}
+
+.kkm-badge.fail {
+  background: rgba(220, 38, 38, 0.14);
+  color: #b91c1c;
+}
+
+.kkm-badge.warn {
+  background: rgba(217, 119, 6, 0.16);
+  color: #b45309;
+}
+
+[data-theme='dark'] .kkm-badge.pass {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+
+[data-theme='dark'] .kkm-badge.fail {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+}
+
+[data-theme='dark'] .kkm-badge.warn {
+  background: rgba(245, 158, 11, 0.24);
+  color: #fcd34d;
+}

@@ -181,6 +181,7 @@ export default function QuizzesPage({
   const [studentAnswers, setStudentAnswers] = useState<Record<string, number>>({})
   const [secondsLeft, setSecondsLeft] = useState<number>(0)
   const [submittingQuiz, setSubmittingQuiz] = useState(false)
+  const [tabSwitchCount, setTabSwitchCount] = useState(0)
   const questionRefs = useRef<Array<HTMLDivElement | null>>([])
   const quizEndsAtRef = useRef<number>(0)
   const autoSubmittedRef = useRef<boolean>(false)
@@ -201,6 +202,26 @@ export default function QuizzesPage({
       delete document.body.dataset.examFocus
     }
   }, [isExamFocus])
+
+  // Pencatat pindah tab ringan selama mode fokus ujian (edukatif, tanpa mengunci perangkat)
+  useEffect(() => {
+    if (!isExamFocus) return
+    let leftAt = 0
+    function handleVisibilityChange() {
+      if (document.hidden) {
+        leftAt = Date.now()
+      } else if (leftAt > 0) {
+        leftAt = 0
+        setTabSwitchCount((prev) => {
+          const next = prev + 1
+          toastError(`Perhatian: Anda terdeteksi keluar dari halaman kuis (${next}x). Tetap fokus pada ujian.`)
+          return next
+        })
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }, [isExamFocus, toastError])
 
   // Simpan otomatis draf jawaban kuis agar tidak hilang saat refresh atau koneksi terputus
   useEffect(() => {
@@ -468,6 +489,7 @@ export default function QuizzesPage({
 
           autoSubmittedRef.current = false
           quizEndsAtRef.current = endsAt
+          setTabSwitchCount(0)
           setStudentAnswers(restoredAnswers)
           setCurrentQuestionIdx(0)
           setActiveQuestions(seededShuffle(qs, `${profile.id}:${q.id}`))
@@ -559,6 +581,11 @@ export default function QuizzesPage({
           >
             <div className="exam-timer-meta">
               <span className="exam-focus-badge">🔒 Mode Fokus Ujian</span>
+              {tabSwitchCount > 0 && (
+                <span className="kkm-badge warn" title="Jumlah perpindahan tab selama ujian berlangsung">
+                  Pindah tab: {tabSwitchCount}x
+                </span>
+              )}
               <span>
                 Terjawab:{' '}
                 <b>

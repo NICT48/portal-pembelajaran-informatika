@@ -17,7 +17,7 @@ const teacherGroups: NavGroup[] = [
 const studentGroups: NavGroup[] = [
   { label: 'Utama', items: ['Beranda'] },
   { label: 'Pembelajaran', items: ['Materi'] },
-  { label: 'Evaluasi', items: ['Tugas Saya', 'Kuis', 'Pengumpulan Saya'] },
+  { label: 'Evaluasi', items: ['Tugas Saya', 'Kuis', 'Pengumpulan Saya', 'Nilai Saya'] },
 ]
 
 function NavIcon({ name }: { name: string }) {
@@ -72,6 +72,7 @@ function NavIcon({ name }: { name: string }) {
         </svg>
       )
 
+    case 'Nilai Saya':
     case 'Rekap Nilai':
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">

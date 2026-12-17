@@ -28,6 +28,7 @@ const QuizzesPage = lazy(() => import('./pages/QuizzesPage'))
 const SubmissionsPage = lazy(() => import('./pages/SubmissionsPage'))
 const StoragePage = lazy(() => import('./pages/StoragePage'))
 const GradesSummaryPage = lazy(() => import('./pages/GradesSummaryPage'))
+const MyGradesPage = lazy(() => import('./pages/MyGradesPage'))
 
 function PortalApp() {
   const { toastSuccess, toastError } = useToast()
@@ -359,6 +360,15 @@ function PortalApp() {
         profile={profile}
         submissions={submissions}
         reload={reloadSubmissions}
+      />
+    )
+  }
+  if (page === 'Nilai Saya' && profile.role === 'student') {
+    content = (
+      <MyGradesPage
+        profile={profile}
+        assignments={assignments}
+        submissions={submissions}
       />
     )
   }
