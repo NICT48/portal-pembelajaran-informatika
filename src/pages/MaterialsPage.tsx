@@ -48,6 +48,8 @@ export default function MaterialsPage({
   const { toastSuccess, toastError } = useToast()
   const [open, setOpen] = useState(false)
   const [viewer, setViewer] = useState<{ material: Material; url: string } | null>(null)
+  const resumeViewerAttemptedRef = useRef(false)
+  const activeMaterialKey = `portal_active_material:${profile.id}`
   const [openingId, setOpeningId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Material | null>(null)
@@ -99,7 +101,10 @@ export default function MaterialsPage({
   }, [])
 
   const closeOverlay = useCallback((overlay: OverlayType) => {
-    if (overlay === 'viewer') setViewer(null)
+    if (overlay === 'viewer') {
+      try { window.sessionStorage.removeItem(activeMaterialKey) } catch { /* ignore */ }
+      setViewer(null)
+    }
     if (overlay === 'summary') setSummaryModal(null)
     if (overlay === 'upload') setOpen(false)
     if (overlay === 'edit') setEditTarget(null)
@@ -146,7 +151,10 @@ export default function MaterialsPage({
       if (activeOverlayRef.current && currentOverlay !== activeOverlayRef.current) {
         const closing = activeOverlayRef.current
         activeOverlayRef.current = null
-        if (closing === 'viewer') setViewer(null)
+        if (closing === 'viewer') {
+          try { window.sessionStorage.removeItem(activeMaterialKey) } catch { /* ignore */ }
+          setViewer(null)
+        }
         if (closing === 'summary') setSummaryModal(null)
         if (closing === 'upload') setOpen(false)
         if (closing === 'edit') setEditTarget(null)
@@ -537,6 +545,9 @@ export default function MaterialsPage({
     const cached = urlCacheRef.current.get(m.file_path)
     if (cached && cached.expiresAt > Date.now()) {
       pushOverlayHistory('viewer')
+      if (profile.role === 'student') {
+        try { window.sessionStorage.setItem(activeMaterialKey, m.id) } catch { /* ignore */ }
+      }
       setViewer({ material: m, url: cached.url })
       return
     }
@@ -545,6 +556,9 @@ export default function MaterialsPage({
     try {
       const url = await getOrFetchSignedUrl(m.file_path)
       pushOverlayHistory('viewer')
+      if (profile.role === 'student') {
+        try { window.sessionStorage.setItem(activeMaterialKey, m.id) } catch { /* ignore */ }
+      }
       setViewer({ material: m, url })
     } catch (err) {
       toastError(
@@ -554,6 +568,28 @@ export default function MaterialsPage({
       setOpeningId(null)
     }
   }
+
+  // Pulihkan otomatis Mode Fokus Baca PDF saat halaman di-refresh
+  useEffect(() => {
+    if (resumeViewerAttemptedRef.current || viewer || profile.role !== 'student' || materials.length === 0) {
+      return
+    }
+    resumeViewerAttemptedRef.current = true
+    let savedMatId: string | null = null
+    try {
+      savedMatId = window.sessionStorage.getItem(activeMaterialKey)
+    } catch {
+      return
+    }
+    if (!savedMatId) return
+    const target = materials.find((m) => m.id === savedMatId && Boolean(m.file_path))
+    if (!target) {
+      try { window.sessionStorage.removeItem(activeMaterialKey) } catch { /* ignore */ }
+      return
+    }
+    void view(target)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [materials, viewer, profile.role, activeMaterialKey])
 
   const filteredDetails =
     summaryStatusFilter === 'all'

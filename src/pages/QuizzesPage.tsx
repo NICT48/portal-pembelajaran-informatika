@@ -86,6 +86,8 @@ export default function QuizzesPage({
   const questionRefs = useRef<Array<HTMLDivElement | null>>([])
   const quizEndsAtRef = useRef<number>(0)
   const autoSubmittedRef = useRef<boolean>(false)
+  const resumeQuizAttemptedRef = useRef<boolean>(false)
+  const activeQuizKey = `portal_active_quiz:${profile.id}`
 
   // State Review Hasil Kuis (Santri)
   const [reviewData, setReviewData] = useState<{
@@ -162,6 +164,55 @@ export default function QuizzesPage({
     loadAll()
   }, [loadAll])
 
+  // Pulihkan otomatis Mode Fokus Kuis jika halaman di-refresh saat ujian masih berlangsung
+  useEffect(() => {
+    if (resumeQuizAttemptedRef.current || loading || activeQuiz || profile.role !== 'student' || quizzes.length === 0) {
+      return
+    }
+    resumeQuizAttemptedRef.current = true
+    let savedQuizId: string | null = null
+    try {
+      savedQuizId = window.sessionStorage.getItem(activeQuizKey)
+    } catch {
+      return
+    }
+    if (!savedQuizId) return
+    const targetQuiz = quizzes.find((q) => q.id === savedQuizId)
+    const draft = targetQuiz ? readQuizDraft(profile.id, targetQuiz.id) : null
+    const alreadyDone = targetQuiz
+      ? attempts.some((a) => a.quiz_id === targetQuiz.id && a.student_id === profile.id)
+      : false
+    if (!targetQuiz || !draft || alreadyDone) {
+      try { window.sessionStorage.removeItem(activeQuizKey) } catch { /* ignore */ }
+      return
+    }
+    void (async () => {
+      try {
+        const qs = await listQuizQuestionsForStudent(targetQuiz.id)
+        if (qs.length === 0) return
+        const validIds = new Set(qs.map((item) => item.id))
+        const restoredAnswers: Record<string, number> = {}
+        for (const [qid, ans] of Object.entries(draft.answers)) {
+          if (validIds.has(qid) && typeof ans === 'number') {
+            restoredAnswers[qid] = ans
+          }
+        }
+        const remainingSeconds = Math.max(1, Math.ceil((draft.endsAt - Date.now()) / 1000))
+        autoSubmittedRef.current = false
+        quizEndsAtRef.current = draft.endsAt
+        setTabSwitchCount(0)
+        setStudentAnswers(restoredAnswers)
+        setCurrentQuestionIdx(0)
+        setActiveQuestions(seededShuffle(qs, `${profile.id}:${targetQuiz.id}`))
+        setSecondsLeft(remainingSeconds)
+        setActiveQuiz(targetQuiz)
+        toastSuccess(`Ujian "${targetQuiz.title}" dilanjutkan otomatis (${Object.keys(restoredAnswers).length} jawaban tersimpan).`)
+      } catch {
+        // Biarkan tetap di daftar kuis jika gagal memuat ulang soal
+      }
+    })()
+  }, [loading, activeQuiz, quizzes, attempts, profile.id, profile.role, activeQuizKey, toastSuccess])
+
   const submitStudentAnswersNow = useCallback(async () => {
     if (!activeQuiz || submittingQuiz) return
     setSubmittingQuiz(true)
@@ -176,6 +227,7 @@ export default function QuizzesPage({
       const reviewQuestions = await listQuizReviewForStudent(finishedQuiz.id).catch(() => [])
 
       clearQuizDraft(profile.id, finishedQuiz.id)
+      try { window.sessionStorage.removeItem(activeQuizKey) } catch { /* ignore */ }
       setActiveQuiz(null)
       setActiveQuestions([])
       await loadAll()
@@ -395,6 +447,7 @@ export default function QuizzesPage({
           setCurrentQuestionIdx(0)
           setActiveQuestions(seededShuffle(qs, `${profile.id}:${q.id}`))
           setSecondsLeft(remainingSeconds)
+          try { window.sessionStorage.setItem(activeQuizKey, q.id) } catch { /* ignore */ }
           setActiveQuiz(q)
           if (restoredCount > 0) {
             toastSuccess(`Draf jawaban sebelumnya dipulihkan (${restoredCount} soal).`)
@@ -461,6 +514,7 @@ export default function QuizzesPage({
                     danger: true,
                     onConfirm: () => {
                       setConfirmState(null)
+                      try { window.sessionStorage.removeItem(activeQuizKey) } catch { /* ignore */ }
                       setActiveQuiz(null)
                     },
                   })
