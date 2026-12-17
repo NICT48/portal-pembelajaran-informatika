@@ -3097,11 +3097,30 @@ body[data-exam-focus='true'] .reader-overlay.reader-inline .reader-footer {
   .sidebar,
   .sidebar-backdrop,
   .topbar,
+  .main > header,
   .menu,
   .no-print,
   .toast-wrap,
-  button {
+  button:not(.sort-th-btn) {
     display: none !important;
+  }
+
+  .sort-th-btn {
+    display: inline !important;
+    color: #111827 !important;
+    background: transparent !important;
+    border: 0 !important;
+    padding: 0 !important;
+    font-weight: 700 !important;
+  }
+
+  thead {
+    display: table-header-group !important;
+  }
+
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .print-only-header {

@@ -34,7 +34,12 @@ function PortalApp() {
   const { toastSuccess, toastError } = useToast()
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
-  const [page, setPage] = useState('Beranda')
+  const [page, setPage] = useState(() => {
+    if (typeof window !== 'undefined' && typeof window.history.state?.portalPage === 'string') {
+      return window.history.state.portalPage
+    }
+    return 'Beranda'
+  })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [authError, setAuthError] = useState('')
