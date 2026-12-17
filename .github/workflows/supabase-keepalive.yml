@@ -6,6 +6,9 @@ on:
     - cron: '0 2 */3 * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   ping-supabase:
     runs-on: ubuntu-latest
@@ -18,41 +21,30 @@ jobs:
           CLEAN_URL=$(printf '%s' "$RAW_URL" | tr -d '[:space:]"' | sed -E 's/^(VITE_)?SUPABASE_URL=//' | sed 's:/*$::')
           CLEAN_KEY=$(printf '%s' "$RAW_KEY" | tr -d '[:space:]"' | sed -E 's/^(VITE_)?SUPABASE_(ANON|PUBLISHABLE)_KEY=//')
 
-          echo "Panjang karakter URL: ${#CLEAN_URL}"
-          echo "Panjang karakter Key: ${#CLEAN_KEY}"
-
           if [ -z "$CLEAN_URL" ] || [ -z "$CLEAN_KEY" ]; then
-            echo "ERROR: Secret URL atau Key Supabase terbaca kosong (0 karakter)."
-            echo "Pastikan di GitHub -> Settings -> Secrets and variables -> Actions (bagian Repository secrets) terdapat:"
-            echo "1. SUPABASE_URL"
-            echo "2. SUPABASE_ANON_KEY"
+            echo "ERROR: Secret URL atau Key Supabase belum dikonfigurasi."
+            echo "Tambahkan SUPABASE_URL dan SUPABASE_ANON_KEY di Settings -> Secrets and variables -> Actions."
             exit 1
           fi
 
-          echo "Awalan URL: ${CLEAN_URL:0:18}..."
-          echo "Awalan Key: ${CLEAN_KEY:0:15}..."
-
           # 1. Coba ping endpoint database REST (tabel classes)
           if [[ "$CLEAN_KEY" == eyJ* ]]; then
-            HTTP_STATUS=$(curl -s -o /tmp/sb_resp.txt -w "%{http_code}" -H "apikey: $CLEAN_KEY" -H "Authorization: Bearer $CLEAN_KEY" "$CLEAN_URL/rest/v1/classes?select=id&limit=1")
+            HTTP_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" -H "apikey: $CLEAN_KEY" -H "Authorization: Bearer $CLEAN_KEY" "$CLEAN_URL/rest/v1/classes?select=id&limit=1")
           else
-            HTTP_STATUS=$(curl -s -o /tmp/sb_resp.txt -w "%{http_code}" -H "apikey: $CLEAN_KEY" "$CLEAN_URL/rest/v1/classes?select=id&limit=1")
+            HTTP_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" -H "apikey: $CLEAN_KEY" "$CLEAN_URL/rest/v1/classes?select=id&limit=1")
           fi
 
           echo "Respons HTTP /rest/v1/classes: $HTTP_STATUS"
 
-          # 2. Jika akses anon ke tabel dibatasi (401/403), ping endpoint Auth Settings yang selalu terbuka untuk publishable key
+          # 2. Jika akses anon ke tabel dibatasi (401/403), ping endpoint Auth Settings
           if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
-            echo "Detail respons REST: $(cat /tmp/sb_resp.txt)"
-            HTTP_STATUS=$(curl -s -o /tmp/sb_auth.txt -w "%{http_code}" -H "apikey: $CLEAN_KEY" "$CLEAN_URL/auth/v1/settings")
+            HTTP_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" -H "apikey: $CLEAN_KEY" "$CLEAN_URL/auth/v1/settings")
             echo "Respons HTTP /auth/v1/settings: $HTTP_STATUS"
           fi
 
           if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
-            echo "Detail respons Auth: $(cat /tmp/sb_auth.txt 2>/dev/null)"
-            echo "ERROR: Semua percobaan ping ke Supabase gagal (HTTP $HTTP_STATUS)."
+            echo "ERROR: Ping ke Supabase gagal (HTTP $HTTP_STATUS)."
             exit 1
           fi
 
           echo "SUKSES: Server Supabase aktif dan berhasil di-ping."
-
