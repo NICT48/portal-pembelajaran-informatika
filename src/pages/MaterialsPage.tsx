@@ -18,55 +18,17 @@ import {
 
 const MaterialPdfReader = lazy(() => import('../components/MaterialPdfReader'))
 
-function parseChapterLabel(rawName: string, index: number) {
-  const trimmed = rawName.trim()
-  const match = trimmed.match(/^(BAB\s*[0-9IVXivx]+)\s*[:.\-–]?\s*(.*)$/i)
-  if (match) {
-    const badge = match[1].toUpperCase().replace(/\s+/g, ' ')
-    const rest = match[2].trim()
-    return {
-      badge,
-      heading: rest || badge,
-    }
-  }
-  if (trimmed === 'Materi Umum') {
-    return {
-      badge: 'UMUM',
-      heading: 'Materi Umum',
-    }
-  }
-  return {
-    badge: `BAB ${index + 1}`,
-    heading: trimmed,
-  }
-}
-
-const URL_CACHE_TTL_MS = 45 * 60 * 1000
-const NEW_CHAPTER_VALUE = '__NEW_CHAPTER__'
-
-type OverlayType = 'viewer' | 'summary' | 'upload' | 'edit'
-
-type ChapterGroup = {
-  name: string
-  items: Material[]
-  classIds: string[]
-  classNames: string[]
-}
-
-type CachedUrlEntry = {
-  url: string
-  expiresAt: number
-}
-
-type UrlCacheMap = Map<string, CachedUrlEntry>
-type PendingUrlMap = Map<string, Promise<string>>
-
-const STUDENT_FILTER_TABS: { key: 'all' | ReadingStatus; label: string }[] = [
-  { key: 'all', label: 'Semua' },
-  { key: 'not_started', label: 'Belum Dibaca' },
-  { key: 'reading', label: 'Sedang Dibaca' },
-  { key: 'completed', label: 'Selesai' },
-]
+import {
+  NEW_CHAPTER_VALUE,
+  STUDENT_FILTER_TABS,
+  URL_CACHE_TTL_MS,
+  parseChapterLabel,
+  type ChapterGroup,
+  type OverlayType,
+  type PendingUrlMap,
+  type UrlCacheMap,
+} from './materials/materialHelpers'
+import ReadingSummaryModal from './materials/ReadingSummaryModal'
 
 export default function MaterialsPage({
   profile,
@@ -1540,131 +1502,22 @@ export default function MaterialsPage({
         </Modal>
       )}
 
+
       {/* ==================== MODAL REKAP MEMBACA (GURU) ==================== */}
       {summaryModal && profile.role === 'teacher' && (
-        <Modal
-          title={`Rekap Membaca: ${summaryModal.title}`}
+        <ReadingSummaryModal
+          material={summaryModal}
+          summaries={selectedMaterialSummaries}
+          studentDetails={studentDetails}
+          filteredDetails={filteredDetails}
+          statusFilter={summaryStatusFilter}
+          loadingDetails={loadingDetails}
+          detailsError={detailsError}
+          onChangeStatusFilter={setSummaryStatusFilter}
+          onExportCsv={exportReadingCsv}
+          onRefresh={() => openReadingSummary(summaryModal, false)}
           onClose={() => closeOverlay('summary')}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {selectedMaterialSummaries.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {selectedMaterialSummaries.map((s) => (
-                  <span key={s.class_id} className="pill">
-                    {s.class_name}: {s.completed_students}/{s.target_students} selesai
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '8px',
-              }}
-            >
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                <button
-                  type="button"
-                  className={summaryStatusFilter === 'all' ? 'primary' : undefined}
-                  onClick={() => setSummaryStatusFilter('all')}
-                >
-                  Semua ({studentDetails.length})
-                </button>
-                <button
-                  type="button"
-                  className={summaryStatusFilter === 'completed' ? 'primary' : undefined}
-                  onClick={() => setSummaryStatusFilter('completed')}
-                >
-                  Selesai ({studentDetails.filter((s) => s.status === 'completed').length})
-                </button>
-                <button
-                  type="button"
-                  className={summaryStatusFilter === 'reading' ? 'primary' : undefined}
-                  onClick={() => setSummaryStatusFilter('reading')}
-                >
-                  Sedang Baca ({studentDetails.filter((s) => s.status === 'reading').length})
-                </button>
-                <button
-                  type="button"
-                  className={summaryStatusFilter === 'not_started' ? 'primary' : undefined}
-                  onClick={() => setSummaryStatusFilter('not_started')}
-                >
-                  Belum Baca ({studentDetails.filter((s) => s.status === 'not_started').length})
-                </button>
-              </div>
-
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                <button
-                  type="button"
-                  disabled={loadingDetails || filteredDetails.length === 0}
-                  onClick={exportReadingCsv}
-                >
-                  📥 Unduh CSV
-                </button>
-                <button
-                  type="button"
-                  disabled={loadingDetails}
-                  onClick={() => openReadingSummary(summaryModal, false)}
-                >
-                  {loadingDetails ? 'Memuat...' : '↻ Segarkan'}
-                </button>
-              </div>
-            </div>
-
-            {detailsError && <p style={{ color: '#b91c1c', margin: 0 }}>{detailsError}</p>}
-
-            {loadingDetails ? (
-              <p>Memuat daftar progres santri...</p>
-            ) : filteredDetails.length === 0 ? (
-              <Empty text="Tidak ada data santri pada filter ini." />
-            ) : (
-              <div className="table-wrap" style={{ maxHeight: '380px' }}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Nama Santri</th>
-                      <th>Kelas</th>
-                      <th>Status</th>
-                      <th>Waktu</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredDetails.map((row) => (
-                      <tr key={row.student_id}>
-                        <td style={{ fontWeight: 600 }}>{row.full_name}</td>
-                        <td>{row.class_name}</td>
-                        <td>
-                          {row.status === 'completed' && (
-                            <span className="status graded">✓ Selesai (100%)</span>
-                          )}
-                          {row.status === 'reading' && (
-                            <span className="status pending">
-                              Sedang baca ({Math.round(row.progress_percent)}%)
-                            </span>
-                          )}
-                          {row.status === 'not_started' && (
-                            <span className="status">Belum dibaca</span>
-                          )}
-                        </td>
-                        <td style={{ fontSize: '0.8rem' }}>
-                          {row.status === 'completed'
-                            ? formatDateTime(row.completed_at)
-                            : row.status === 'reading'
-                              ? formatDateTime(row.last_read_at)
-                              : '-'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </Modal>
+        />
       )}
 
       {viewer && profile.role !== 'student' && (
