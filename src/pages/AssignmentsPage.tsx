@@ -595,7 +595,7 @@ export default function AssignmentsPage({
       {pdfModal && (
         <Modal title={pdfModal.title} onClose={() => setPdfModal(null)}>
           <iframe className="pdf-viewer" src={pdfModal.url} />
-          <a className="primary inline" href={pdfModal.url} target="_blank" rel="noreferrer">
+          <a className="primary inline" href={pdfModal.url} target="_blank" rel="noopener noreferrer">
             Buka / Unduh di Tab Baru
           </a>
         </Modal>

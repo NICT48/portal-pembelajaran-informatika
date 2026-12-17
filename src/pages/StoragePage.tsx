@@ -596,7 +596,7 @@ export default function StoragePage({
       {previewModal && (
         <Modal title={previewModal.title} onClose={() => setPreviewModal(null)}>
           <iframe className="pdf-viewer" src={previewModal.url} />
-          <a className="primary inline" href={previewModal.url} target="_blank" rel="noreferrer">
+          <a className="primary inline" href={previewModal.url} target="_blank" rel="noopener noreferrer">
             Buka / Unduh di Tab Baru
           </a>
         </Modal>

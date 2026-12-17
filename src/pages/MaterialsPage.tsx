@@ -1670,7 +1670,7 @@ export default function MaterialsPage({
       {viewer && profile.role !== 'student' && (
         <Modal title={viewer.material.title} onClose={() => closeOverlay('viewer')}>
           <iframe className="pdf-viewer" src={viewer.url} />
-          <a className="primary inline" href={viewer.url} target="_blank" rel="noreferrer">
+          <a className="primary inline" href={viewer.url} target="_blank" rel="noopener noreferrer">
             Buka di tab baru
           </a>
         </Modal>

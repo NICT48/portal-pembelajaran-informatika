@@ -410,10 +410,10 @@ textarea:focus-visible,
   display: block;
   width: min(260px, 100%);
   height: 88px;
-  background: url('/logo-full.png') left center / contain no-repeat;
+  background: url('/logo-full.webp') left center / contain no-repeat;
 }
 [data-theme='dark'] .brand-logo-full {
-  background-image: url('/logo-full-dark.png');
+  background-image: url('/logo-full-dark.webp');
 }
 .auth-card .brand-logo-full {
   margin: 0 auto var(--space-2);

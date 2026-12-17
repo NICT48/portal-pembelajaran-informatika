@@ -67,7 +67,7 @@ export default defineConfig({
         // Simpan permanen seluruh JS, CSS, HTML, font, ikon, dan worker PDF (.mjs)
         globPatterns: ['**/*.{js,css,html,ico,png,svg,mjs,woff2}'],
         // Pindahkan pdf.worker (~1.27 MB) ke runtimeCaching agar instalasi awal PWA ringan
-        globIgnores: ['**/logo-full*.png', '**/pdf.worker*.mjs'],
+        globIgnores: ['**/logo-full*.*', '**/pdf.worker*.mjs'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         clientsClaim: true,

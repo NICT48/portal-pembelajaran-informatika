@@ -193,7 +193,7 @@ export default function MaterialPdfReader({
             >
               +
             </button>
-            <a href={url} target="_blank" rel="noreferrer">
+            <a href={url} target="_blank" rel="noopener noreferrer">
               Tab baru
             </a>
             <button type="button" className="reader-back-btn" onClick={onClose} aria-label="Kembali ke daftar materi">
@@ -219,7 +219,7 @@ export default function MaterialPdfReader({
                     <a
                       href={url}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="primary inline"
                     >
                       Buka langsung di Tab Baru
@@ -233,7 +233,7 @@ export default function MaterialPdfReader({
                 <p style={{ margin: '0 0 10px', color: '#b91c1c' }}>
                   PDF gagal ditampilkan di penampil ringan.
                 </p>
-                <a href={url} target="_blank" rel="noreferrer" className="primary inline">
+                <a href={url} target="_blank" rel="noopener noreferrer" className="primary inline">
                   Buka PDF di Tab Baru
                 </a>
               </div>
