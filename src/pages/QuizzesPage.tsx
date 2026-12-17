@@ -724,7 +724,15 @@ export default function QuizzesPage({
                             {q.is_published ? 'Tayang' : 'Draf'}
                           </span>
                         )}
-                        {targetNames && <span className="pill">{targetNames}</span>}
+                        {targetNames && (
+                          <span className="pill" title={targetNames}>
+                            {classes.length > 1 && q.class_ids.length >= classes.length
+                              ? `Semua Kelas (${classes.length})`
+                              : q.class_ids.length > 3
+                                ? `${q.class_ids.length} Kelas`
+                                : targetNames}
+                          </span>
+                        )}
                       </div>
                       <h3>{q.title}</h3>
                       {q.description && <p>{q.description}</p>}
@@ -734,7 +742,7 @@ export default function QuizzesPage({
                       </small>
                     </div>
 
-                    <div className="actions">
+                    <div className="actions quiz-actions-row">
                       {isTeacher ? (
                         <>
                           <button type="button" onClick={() => handleOpenResults(q)}>

@@ -767,18 +767,7 @@ export default function MaterialsPage({
             }}
           >
             <span className="subchapter-num">{String(subIndex + 1).padStart(2, '0')}</span>
-            <span
-              style={{
-                background: '#fee2e2',
-                color: '#b91c1c',
-                padding: '3px 8px',
-                borderRadius: '8px',
-                fontWeight: 900,
-                fontSize: '11px',
-              }}
-            >
-              PDF
-            </span>
+            <span className="pdf-tag">PDF</span>
             {showChapterPill && <span className="pill">{m.chapter || 'Materi'}</span>}
             <ReadingStatusBadge progress={myProg} />
           </div>
@@ -846,18 +835,7 @@ export default function MaterialsPage({
             }}
           >
             <span className="subchapter-num">{String(subIndex + 1).padStart(2, '0')}</span>
-            <span
-              style={{
-                background: '#fee2e2',
-                color: '#b91c1c',
-                padding: '3px 8px',
-                borderRadius: '8px',
-                fontWeight: 900,
-                fontSize: '11px',
-              }}
-            >
-              PDF
-            </span>
+            <span className="pdf-tag">PDF</span>
             {targetNames.map((cname) => (
               <span key={cname} className="pill">
                 {cname}

@@ -63,7 +63,7 @@ export default function ClassesPage({
             <h3>{c.name}</h3>
             <p>{c.description || 'Kelas mata pelajaran Informatika.'}</p>
             <small>
-              Kode: {c.code} · {c.status}
+              Kode: {c.code} · {c.status === 'active' ? 'Aktif' : c.status}
             </small>
           </article>
         ))}

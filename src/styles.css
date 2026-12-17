@@ -3331,3 +3331,81 @@ button.ghost:disabled,
     text-align: right;
   }
 }
+
+/* ==========================================================================
+   OPSI B — SERAGAMKAN TATA LETAK (REKAP NILAI, KELAS, KUIS, MATERI PDF)
+   ========================================================================== */
+/* Rekap Nilai: tombol sejajar 1 baris & filter 4 kolom 1 baris di desktop */
+.grades-head-actions {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.grades-head-actions button {
+  white-space: nowrap;
+}
+
+.grades-summary-page .filters {
+  grid-template-columns: minmax(220px, 2fr) minmax(150px, 1fr) minmax(170px, 1fr) 112px;
+  align-items: stretch;
+}
+
+@media (max-width: 980px) {
+  .grades-summary-page .filters {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .grades-head-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .grades-summary-page .filters {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Kelas Informatika: kapsul kode kelas ringkas (tidak melebar 100%) */
+.card-grid .card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.card-grid .card .pill {
+  align-self: flex-start;
+  width: fit-content;
+}
+
+/* Kuis Pilihan Ganda: tombol aksi sejajar 1 baris horizontal di desktop */
+@media (min-width: 901px) {
+  .list-item .actions.quiz-actions-row {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+
+  .list-item .actions.quiz-actions-row button {
+    white-space: nowrap;
+  }
+}
+
+/* Materi PDF: badge PDF selaras dengan tema terang maupun gelap */
+.pdf-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-weight: 800;
+  font-size: 11px;
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid rgba(185, 28, 28, 0.16);
+}
+
+[data-theme='dark'] .pdf-tag {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.32);
+}
