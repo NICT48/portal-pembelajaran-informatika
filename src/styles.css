@@ -3410,19 +3410,25 @@ button.ghost:disabled,
   border-color: rgba(248, 113, 113, 0.32);
 }
 
-/* Manajemen Pengguna: 4 tombol aksi sejajar 1 baris di desktop */
+/* Manajemen Pengguna: jaga lebar dropdown KELAS & 4 tombol aksi 1 baris di desktop */
+table select {
+  min-width: 88px;
+}
+
 .users-actions-row {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .users-actions-row button {
   white-space: nowrap;
+  padding: 6px 9px;
+  font-size: 12px;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1120px) {
   .users-actions-row {
     flex-wrap: wrap;
   }
