@@ -273,7 +273,7 @@ textarea:focus-visible,
   min-height: 100vh;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  background: var(--bg);
+  background: transparent;
 }
 
 .auth-art {
@@ -281,8 +281,7 @@ textarea:focus-visible,
   overflow: hidden;
   padding: var(--space-10);
   background-color: var(--surface-soft);
-  background-image:
-    radial-gradient(circle at 18% 20%, var(--accent-glow), transparent 46%),
+  background-image: radial-gradient(circle at 18% 20%, var(--accent-glow), transparent 48%),
     var(--pcb-pattern);
   background-size: 100% 100%, 140px 140px;
   border-right: 1px solid var(--border);
@@ -291,6 +290,9 @@ textarea:focus-visible,
   flex-direction: column;
   justify-content: space-between;
   gap: var(--space-8);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-specular);
 }
 .auth-art h1,
 .auth-art .auth-hero-title {
@@ -332,6 +334,9 @@ textarea:focus-visible,
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
   color: var(--text-body);
   font-size: 13.5px;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow);
 }
 
 .auth-panel {
@@ -348,6 +353,8 @@ textarea:focus-visible,
   border-radius: var(--radius-lg);
   padding: var(--space-8);
   box-shadow: var(--shadow-md);
+  backdrop-filter: blur(22px) saturate(175%);
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
 }
 .auth-card::before {
   content: '';
@@ -437,6 +444,9 @@ textarea:focus-visible,
   padding: var(--space-1);
   border-radius: var(--radius-md);
   margin: var(--space-5) 0;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 .tabs button {
   border: 0;
@@ -450,10 +460,12 @@ textarea:focus-visible,
 }
 .tabs button:hover { color: var(--text); }
 .tabs .active {
-  background: var(--surface);
+  background: var(--surface-strong);
   color: var(--accent);
   border: 1px solid var(--accent-border);
   box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 /* ==================== FORM & INPUTS ==================== */
@@ -481,10 +493,13 @@ table select {
   padding: 10px var(--space-3);
   border: 1px solid var(--border-input);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--input-bg);
   color: var(--text);
   font-size: 14px;
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 .field input:hover,
 .field select:hover,
@@ -505,12 +520,14 @@ table select {
   right: 6px;
   top: 6px;
   border: 1px solid var(--border);
-  background: var(--surface-soft);
+  background: var(--surface);
   color: var(--text-body);
   border-radius: 6px;
   padding: 4px var(--space-2);
   font-size: 12px;
   font-weight: 600;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 .password button:hover {
   background: var(--surface-hover);
@@ -630,6 +647,9 @@ table select {
   flex-direction: column;
   gap: var(--space-4);
   z-index: 30;
+  backdrop-filter: blur(22px) saturate(175%);
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  box-shadow: var(--shadow);
 }
 
 .side-brand {
@@ -834,6 +854,9 @@ table select {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--glass-specular);
 }
 .logout-ico {
   display: inline-flex;
@@ -872,6 +895,14 @@ table select {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-body);
+  border-radius: var(--radius-sm);
+  min-height: 40px;
+  padding: 6px var(--space-3);
+  font-size: 12px;
+  font-weight: 600;
 }
 .theme-ico {
   display: inline-flex;
@@ -924,8 +955,9 @@ table select {
   padding: 0 var(--space-8);
   border-bottom: 1px solid var(--border);
   background: var(--header-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(20px) saturate(175%);
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
+  box-shadow: 0 4px 20px -4px rgba(6, 78, 59, 0.05);
 }
 .header-left, .header-right {
   display: flex;
@@ -936,16 +968,6 @@ table select {
 .header-left b { font-size: 15px; font-weight: 600; }
 .main > header small { color: var(--text-muted); font-size: 12px; }
 
-.theme-toggle {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-body);
-  border-radius: var(--radius-sm);
-  min-height: 40px;
-  padding: 6px var(--space-3);
-  font-size: 12px;
-  font-weight: 600;
-}
 .theme-toggle:hover {
   background: var(--surface-hover);
   border-color: var(--accent-border);
@@ -957,6 +979,8 @@ table select {
   align-items: center;
   gap: var(--space-3);
   min-height: 40px;
+  padding: 4px 10px 4px 5px;
+  border-radius: var(--radius-md);
 }
 .user-chip > span {
   width: 34px;
@@ -1003,12 +1027,13 @@ table select {
   padding: var(--space-8);
   border-radius: var(--radius-lg);
   background-color: var(--surface);
-  background-image:
-    radial-gradient(circle at 16% 24%, var(--accent-glow), transparent 48%),
+  background-image: radial-gradient(circle at 16% 24%, var(--accent-glow), transparent 48%),
     radial-gradient(circle at 92% 14%, rgba(13, 148, 136, 0.12), transparent 44%);
   border: 1px solid var(--border);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-md);
   color: var(--text);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
 }
 
 /* Garis aksen emerald di bibir atas hero */
@@ -1064,13 +1089,15 @@ table select {
   margin: var(--space-5) 0 0;
   padding: var(--space-3) var(--space-4);
   border-left: 3px solid var(--accent);
-  background: var(--surface);
+  background: var(--surface-soft);
   border-top: 1px solid var(--border);
   border-right: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   color: var(--text-body);
   font-size: 13.5px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .pill {
@@ -1098,6 +1125,8 @@ table select {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow);
   transition: border-color 0.18s ease, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
 }
 .stat {
   position: relative;
@@ -1371,6 +1400,9 @@ table select {
   font-weight: 600;
   font-size: 13.5px;
   color: var(--text);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: var(--glass-specular);
 }
 .quick button:hover {
   background: var(--accent-subtle);
@@ -1669,6 +1701,9 @@ table select {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--shadow);
 }
 table {
   border-collapse: collapse;
@@ -1690,7 +1725,10 @@ th {
   letter-spacing: 0.04em;
 }
 tr:last-child td { border-bottom: 0; }
-tbody tr { background: var(--surface); transition: background-color 0.14s ease; }
+tbody tr {
+  background: transparent;
+  transition: background-color 0.14s ease;
+}
 tbody tr:hover { background: var(--surface-hover); }
 .small-button { font-size: 12px; padding: 6px 10px; }
 
@@ -2443,68 +2481,8 @@ body[data-exam-focus='true'] .shell {
   .stat-grid, .quick > div { grid-template-columns: 1fr; }
 }
 
-
 /* ==================== FROST UI (SOFT GLASS) LAYER ==================== */
-.auth-page {
-  background: transparent;
-}
 
-.auth-art {
-  background-color: var(--surface-soft);
-  background-image:
-    radial-gradient(circle at 18% 20%, var(--accent-glow), transparent 48%),
-    var(--pcb-pattern);
-  background-size: 100% 100%, 140px 140px;
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border-right: 1px solid var(--border);
-  box-shadow: var(--glass-specular);
-}
-
-.verse {
-  background: var(--surface);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border-top: 1px solid var(--border);
-  border-right: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  box-shadow: var(--shadow);
-}
-
-.auth-card {
-  background: var(--surface);
-  backdrop-filter: blur(22px) saturate(175%);
-  -webkit-backdrop-filter: blur(22px) saturate(175%);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
-}
-
-.tabs {
-  background: var(--surface-soft);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--border);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
-}
-.tabs .active {
-  background: var(--surface-strong);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: var(--shadow);
-}
-
-.field input,
-.field select,
-.field textarea,
-.filters input,
-.filters select,
-table select {
-  background: var(--input-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--border-input);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
-}
 [data-theme='dark'] .field input,
 [data-theme='dark'] .field select,
 [data-theme='dark'] .field textarea,
@@ -2514,76 +2492,11 @@ table select {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
-.password button {
-  background: var(--surface);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-.sidebar {
-  background: var(--surface);
-  backdrop-filter: blur(22px) saturate(175%);
-  -webkit-backdrop-filter: blur(22px) saturate(175%);
-  border-right: 1px solid var(--border);
-  box-shadow: var(--shadow);
-}
-
-.main > header {
-  background: var(--header-bg);
-  backdrop-filter: blur(20px) saturate(175%);
-  -webkit-backdrop-filter: blur(20px) saturate(175%);
-  border-bottom: 1px solid var(--border);
-  box-shadow: 0 4px 20px -4px rgba(6, 78, 59, 0.05);
-}
-
 .theme-toggle,
 .user-chip {
   background: var(--surface);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--border);
-  box-shadow: var(--glass-specular);
-}
-.user-chip {
-  padding: 4px 10px 4px 5px;
-  border-radius: var(--radius-md);
-}
-
-.hero {
-  background-color: var(--surface);
-  background-image:
-    radial-gradient(circle at 16% 24%, var(--accent-glow), transparent 48%),
-    radial-gradient(circle at 92% 14%, rgba(13, 148, 136, 0.12), transparent 44%);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
-}
-
-.hero blockquote {
-  background: var(--surface-soft);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-top: 1px solid var(--border);
-  border-right: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
-
-.stat,
-.card,
-.list-item,
-.quick {
-  background: var(--surface);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow);
-}
-
-.quick button {
-  background: var(--surface-soft);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border);
   box-shadow: var(--glass-specular);
 }
@@ -2606,20 +2519,6 @@ table select {
   border: 1px solid var(--border);
 }
 
-.table-wrap {
-  background: var(--surface);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow);
-}
-th {
-  background: var(--surface-soft);
-}
-tbody tr {
-  background: transparent;
-}
-
 .modal,
 .toast-card,
 .reader-shell {
@@ -2630,14 +2529,6 @@ tbody tr {
   box-shadow: var(--shadow-md);
 }
 
-.logout {
-  background: var(--surface-soft);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--border);
-  box-shadow: var(--glass-specular);
-}
-
 @media (max-width: 768px) {
   .sidebar {
     background: var(--surface-strong);
@@ -2645,7 +2536,6 @@ tbody tr {
     -webkit-backdrop-filter: blur(24px) saturate(180%);
   }
 }
-
 
 /* ==================== NAVIGASI BAB & SUB BAB (FROST UI) ==================== */
 .chapter-search-bar {
