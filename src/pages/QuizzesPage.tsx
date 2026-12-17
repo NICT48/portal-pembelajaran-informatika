@@ -18,125 +18,26 @@ import {
   type QuizQuestion,
   type StudentQuizQuestion,
 } from '../lib/quizzes'
-import { date, downloadCsvFile } from '../lib/format'
+import { date } from '../lib/format'
 import { Empty, Field, Modal, PageHead } from '../components/UI'
 import { ConfirmDialog } from '../components/Toast'
 import { useToast } from '../components/toastContext'
 import ClassSelector from '../components/ClassSelector'
 
-const OPTION_LETTERS = ['A', 'B', 'C', 'D']
-
-function emptyDraftQuestion(): DraftQuestion {
-  return {
-    question_text: '',
-    options: ['', '', '', ''],
-    correct_index: 0,
-  }
-}
-
-function hashSeed(input: string): number {
-  let h = 2166136261
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i)
-    h = Math.imul(h, 16777619)
-  }
-  return h >>> 0
-}
-
-function seededShuffle<T>(items: T[], seedStr: string): T[] {
-  const result = [...items]
-  let seed = hashSeed(seedStr)
-  for (let i = result.length - 1; i > 0; i--) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    const j = seed % (i + 1)
-    ;[result[i], result[j]] = [result[j], result[i]]
-  }
-  return result
-}
-
-function formatSeconds(totalSeconds: number) {
-  const mins = Math.floor(Math.max(0, totalSeconds) / 60)
-  const secs = Math.max(0, totalSeconds) % 60
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
-}
-
-function downloadAttemptsCsv(quiz: Quiz, attempts: QuizAttempt[], classMap: Map<string, string>) {
-  const headers = [
-    'No',
-    'Nama Santri',
-    'Email',
-    'Kelas',
-    'Jawaban Benar',
-    'Total Soal',
-    'Skor',
-    'Status KKM',
-    'Waktu Selesai',
-  ]
-
-  const rows = attempts.map((a, idx) => [
-    idx + 1,
-    a.profiles?.full_name || '-',
-    a.profiles?.email || '-',
-    a.profiles?.class_id ? classMap.get(a.profiles.class_id) || '-' : '-',
-    a.correct_count,
-    a.total_questions,
-    a.score,
-    a.score >= quiz.passing_score ? 'Lulus KKM' : 'Di Bawah KKM',
-    date(a.submitted_at),
-  ])
-
-  const slug = quiz.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')
-  downloadCsvFile(`nilai-kuis-${slug}.csv`, headers, rows)
-}
-
-
-type QuizDraft = {
-  answers: Record<string, number>
-  endsAt: number
-  savedAt: number
-}
-
-function quizDraftKey(studentId: string, quizId: string) {
-  return `portal_quiz_draft:${studentId}:${quizId}`
-}
-
-function readQuizDraft(studentId: string, quizId: string): QuizDraft | null {
-  try {
-    const raw = window.localStorage.getItem(quizDraftKey(studentId, quizId))
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<QuizDraft>
-    if (!parsed || typeof parsed.endsAt !== 'number' || typeof parsed.answers !== 'object' || !parsed.answers) {
-      return null
-    }
-    if (parsed.endsAt <= Date.now()) {
-      window.localStorage.removeItem(quizDraftKey(studentId, quizId))
-      return null
-    }
-    return {
-      answers: parsed.answers as Record<string, number>,
-      endsAt: parsed.endsAt,
-      savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : Date.now(),
-    }
-  } catch {
-    return null
-  }
-}
-
-function writeQuizDraft(studentId: string, quizId: string, draft: QuizDraft) {
-  try {
-    window.localStorage.setItem(quizDraftKey(studentId, quizId), JSON.stringify(draft))
-  } catch {
-    // Abaikan jika penyimpanan browser penuh atau mode privat membatasi localStorage
-  }
-}
-
-function clearQuizDraft(studentId: string, quizId: string) {
-  try {
-    window.localStorage.removeItem(quizDraftKey(studentId, quizId))
-  } catch {
-    // Abaikan
-  }
-}
+import {
+  OPTION_LETTERS,
+  clearQuizDraft,
+  emptyDraftQuestion,
+  formatSeconds,
+  readQuizDraft,
+  seededShuffle,
+  writeQuizDraft,
+} from './quizzes/quizHelpers'
+import {
+  QuizPreviewModal,
+  QuizResultsModal,
+  StudentQuizReviewModal,
+} from './quizzes/QuizReviewModals'
 
 export default function QuizzesPage({
   profile,
@@ -1148,191 +1049,38 @@ export default function QuizzesPage({
             </Modal>
           )}
 
+
           {/* Modal Pratinjau Soal (Guru) */}
           {previewQuiz && (
-            <Modal title={`Pratinjau Soal — ${previewQuiz.title}`} onClose={() => setPreviewQuiz(null)}>
-              {loadingModal ? (
-                <p>Memuat butir soal...</p>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '460px', overflowY: 'auto' }}>
-                  {previewQuestions.map((q, idx) => (
-                    <div key={q.id} className="sub-panel" style={{ marginBottom: 0 }}>
-                      <b>
-                        {idx + 1}. {q.question_text}
-                      </b>
-                      <ul style={{ margin: '8px 0 0', paddingLeft: '18px' }}>
-                        {q.options.map((opt, oIdx) => (
-                          <li
-                            key={oIdx}
-                            style={{
-                              fontWeight: oIdx === q.correct_index ? 700 : 400,
-                              color: oIdx === q.correct_index ? '#0f766e' : undefined,
-                            }}
-                          >
-                            {OPTION_LETTERS[oIdx]}. {opt} {oIdx === q.correct_index ? '✓ (Kunci)' : ''}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Modal>
+            <QuizPreviewModal
+              quiz={previewQuiz}
+              questions={previewQuestions}
+              loading={loadingModal}
+              onClose={() => setPreviewQuiz(null)}
+            />
           )}
 
           {/* Modal Hasil & Rekap Nilai Kuis (Guru) */}
           {resultsQuiz && (
-            <Modal title={`Rekap Nilai — ${resultsQuiz.title}`} onClose={() => setResultsQuiz(null)}>
-              {loadingModal ? (
-                <p>Memuat hasil pengerjaan santri...</p>
-              ) : resultsAttempts.length === 0 ? (
-                <Empty text="Belum ada santri yang mengerjakan kuis ini." />
-              ) : (
-                <>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: '8px',
-                      marginBottom: '12px',
-                    }}
-                  >
-                    <small style={{ color: '#475569' }}>
-                      Peserta: <b>{resultsAttempts.length} santri</b> · Rata-rata:{' '}
-                      <b>
-                        {(
-                          resultsAttempts.reduce((sum, a) => sum + a.score, 0) /
-                          resultsAttempts.length
-                        ).toFixed(1)}
-                      </b>
-                    </small>
-                    <button
-                      type="button"
-                      onClick={() => downloadAttemptsCsv(resultsQuiz, resultsAttempts, classMap)}
-                    >
-                      📥 Unduh Nilai (.CSV)
-                    </button>
-                  </div>
-                  <div className="table-wrap" style={{ maxHeight: '380px', overflowY: 'auto' }}>
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Nama Santri</th>
-                          <th>Benar</th>
-                          <th>Skor</th>
-                          <th>Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {resultsAttempts.map((a) => (
-                          <tr key={a.id}>
-                            <td>
-                              <b>{a.profiles?.full_name || '-'}</b>
-                            </td>
-                            <td>
-                              {a.correct_count}/{a.total_questions}
-                            </td>
-                            <td>
-                              <b>{a.score}</b>
-                            </td>
-                            <td>
-                              <span
-                                className={`status ${
-                                  a.score >= resultsQuiz.passing_score ? 'graded' : 'pending'
-                                }`}
-                              >
-                                {a.score >= resultsQuiz.passing_score ? 'Lulus' : 'Remedial'}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-            </Modal>
+            <QuizResultsModal
+              quiz={resultsQuiz}
+              attempts={resultsAttempts}
+              loading={loadingModal}
+              classMap={classMap}
+              onClose={() => setResultsQuiz(null)}
+            />
           )}
 
           {/* Modal Hasil & Pembahasan Otomatis (Santri) */}
           {reviewData && (
-            <Modal
-              title={`Hasil Kuis — ${reviewData.quiz.title}`}
+            <StudentQuizReviewModal
+              quiz={reviewData.quiz}
+              attempt={reviewData.attempt}
+              questions={reviewData.questions}
               onClose={() => setReviewData(null)}
-            >
-              <div
-                className={`quiz-score-banner ${
-                  reviewData.attempt.score >= reviewData.quiz.passing_score ? 'pass' : 'remedial'
-                }`}
-              >
-                <small>Skor Akhir Anda</small>
-                <h2>{reviewData.attempt.score}</h2>
-                <p>
-                  Benar <b>{reviewData.attempt.correct_count}</b> dari{' '}
-                  <b>{reviewData.attempt.total_questions}</b> soal ·{' '}
-                  <b>
-                    {reviewData.attempt.score >= reviewData.quiz.passing_score
-                      ? 'Lulus KKM ✓'
-                      : `Belum Mencapai KKM (${reviewData.quiz.passing_score})`}
-                  </b>
-                </p>
-              </div>
-
-              {reviewData.questions.length === 0 ? (
-                <Empty
-                  text={
-                    reviewData.quiz.due_at && Date.now() <= new Date(reviewData.quiz.due_at).getTime()
-                      ? `Pembahasan dan kunci jawaban baru dapat dilihat setelah tenggat waktu kuis berakhir pada ${date(reviewData.quiz.due_at)}.`
-                      : 'Detail soal pembahasan belum tersedia.'
-                  }
-                />
-              ) : (
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '10px',
-                    maxHeight: '340px',
-                    overflowY: 'auto',
-                  }}
-                >
-                  {reviewData.questions.map((q, idx) => {
-                    const chosen = reviewData.attempt.answers[q.id]
-                    const isRight = chosen === q.correct_index
-                    return (
-                      <div
-                        key={q.id}
-                        className={`quiz-review-item ${isRight ? 'right' : 'wrong'}`}
-                      >
-                        <b>
-                          {idx + 1}. {q.question_text}
-                        </b>
-                        <p style={{ margin: '4px 0 0' }}>
-                          Jawaban Anda:{' '}
-                          <b>
-                            {typeof chosen === 'number'
-                              ? `${OPTION_LETTERS[chosen]}. ${q.options[chosen]}`
-                              : 'Tidak dijawab'}
-                          </b>{' '}
-                          {isRight ? '✓' : '✗'}
-                        </p>
-                        {!isRight && (
-                          <p style={{ margin: '2px 0 0', fontWeight: 600 }}>
-                            Kunci Jawaban:{' '}
-                            <b>
-                              {OPTION_LETTERS[q.correct_index]}. {q.options[q.correct_index]}
-                            </b>
-                          </p>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </Modal>
+            />
           )}
+
         </>
       )}
 
