@@ -108,6 +108,13 @@ export default function MaterialPdfReader({
     [materialId, totalPages]
   )
 
+  // Otomatis kembali ke posisi paling atas setiap berpindah halaman PDF
+  useEffect(() => {
+    if (containerRef.current) {
+      containerRef.current.scrollTo({ top: 0, behavior: 'auto' })
+    }
+  }, [page])
+
   useEffect(() => {
     if (!totalPages) return
     const timer = window.setTimeout(() => {
@@ -266,4 +273,3 @@ export default function MaterialPdfReader({
     </div>
   )
 }
-
