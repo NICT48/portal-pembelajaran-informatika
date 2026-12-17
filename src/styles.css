@@ -3409,3 +3409,21 @@ button.ghost:disabled,
   color: #fca5a5;
   border-color: rgba(248, 113, 113, 0.32);
 }
+
+/* Manajemen Pengguna: 4 tombol aksi sejajar 1 baris di desktop */
+.users-actions-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.users-actions-row button {
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .users-actions-row {
+    flex-wrap: wrap;
+  }
+}

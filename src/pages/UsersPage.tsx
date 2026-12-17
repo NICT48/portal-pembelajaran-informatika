@@ -350,8 +350,8 @@ export default function UsersPage({
         <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
           <option value="">Semua status</option>
           <option value="pending">pending (Menunggu ACC)</option>
-          <option value="active">active (Aktif)</option>
-          <option value="inactive">inactive (Nonaktif)</option>
+          <option value="active">Aktif</option>
+          <option value="inactive">Nonaktif</option>
         </select>
       </div>
 
@@ -482,10 +482,18 @@ export default function UsersPage({
                       </select>
                     </td>
                     <td>
-                      <span className={`status ${s.status}`}>{s.status}</span>
+                      <span className={`status ${s.status}`}>
+                        {s.status === 'active'
+                          ? 'Aktif'
+                          : s.status === 'pending'
+                            ? 'Menunggu'
+                            : s.status === 'inactive'
+                              ? 'Nonaktif'
+                              : s.status}
+                      </span>
                     </td>
                     <td>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      <div className="users-actions-row">
                         <button
                           type="button"
                           className="small-button"
