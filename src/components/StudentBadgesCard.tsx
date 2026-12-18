@@ -42,7 +42,17 @@ export default function StudentBadgesCard({
       chapterMap.set(ch, list)
     }
 
-    const chapterBadges: Achievement[] = Array.from(chapterMap.entries()).map(([ch, list]) => {
+    const sortedChapters = Array.from(chapterMap.entries()).sort(([a], [b]) => {
+      const numA = a.match(/\d+/)
+      const numB = b.match(/\d+/)
+      if (numA && numB) {
+        const diff = Number(numA[0]) - Number(numB[0])
+        if (diff !== 0) return diff
+      }
+      return a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' })
+    })
+
+    const chapterBadges: Achievement[] = sortedChapters.map(([ch, list]) => {
       const done = list.filter((m) => completedMatIds.has(m.id)).length
       const total = list.length
       return {

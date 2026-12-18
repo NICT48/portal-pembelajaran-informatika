@@ -10,6 +10,7 @@ import {
   type Announcement,
   type ClassLeaderboardRow,
 } from '../lib/announcements'
+import { listQuizAttempts, listQuizzes, type Quiz, type QuizAttempt } from '../lib/quizzes'
 import { date } from '../lib/format'
 import { Field, Modal } from '../components/UI'
 import { ConfirmDialog } from '../components/Toast'
@@ -46,6 +47,8 @@ export default function Dashboard({
   const [annModal, setAnnModal] = useState(false)
   const [savingAnn, setSavingAnn] = useState(false)
   const [leaderboard, setLeaderboard] = useState<ClassLeaderboardRow[]>([])
+  const [quizzes, setQuizzes] = useState<Quiz[]>([])
+  const [quizAttempts, setQuizAttempts] = useState<QuizAttempt[]>([])
   const [deleteTarget, setDeleteTarget] = useState<Announcement | null>(null)
   const [nowTs, setNowTs] = useState<number>(() => Date.now())
 
@@ -74,6 +77,12 @@ export default function Dashboard({
     if (teacher) return
     getClassLeaderboard()
       .then((rows) => setLeaderboard(rows))
+      .catch(() => {})
+    Promise.all([listQuizzes(), listQuizAttempts()])
+      .then(([qList, aList]) => {
+        setQuizzes(qList)
+        setQuizAttempts(aList)
+      })
       .catch(() => {})
   }, [teacher])
 
@@ -147,18 +156,51 @@ export default function Dashboard({
       .slice(0, 3)
   }, [teacher, submissions])
 
-  // Antrean Prioritas Santri: tugas belum dikumpulkan dengan tenggat terdekat
-  const upcomingStudentAssignments = useMemo(() => {
+  // Antrean Prioritas Santri: 3 tenggat terdekat gabungan Tugas & Kuis yang belum selesai
+  const upcomingDeadlines = useMemo(() => {
     if (teacher) return []
-    return assignments
-      .filter(
-        (a) =>
-          (a.status === 'active' || !a.status) &&
-          !submissions.some((s) => s.assignment_id === a.id)
-      )
-      .sort((a, b) => new Date(a.due_at).getTime() - new Date(b.due_at).getTime())
+    const submittedIds = new Set(
+      submissions.filter((s) => s.student_id === profile.id).map((s) => s.assignment_id)
+    )
+    const attemptedIds = new Set(
+      quizAttempts.filter((a) => a.student_id === profile.id).map((a) => a.quiz_id)
+    )
+
+    const taskItems = assignments
+      .filter((a) => (a.status === 'active' || !a.status) && !submittedIds.has(a.id))
+      .map((a) => ({
+        id: `task-${a.id}`,
+        kind: 'assignment' as const,
+        title: a.title,
+        dueAt: a.due_at || null,
+        dueMs: a.due_at ? new Date(a.due_at).getTime() : null,
+        subtitle: a.description
+          ? a.description.length > 90
+            ? `${a.description.slice(0, 90)}...`
+            : a.description
+          : 'Tugas belum dikumpulkan',
+      }))
+
+    const quizItems = quizzes
+      .filter((q) => !attemptedIds.has(q.id))
+      .map((q) => ({
+        id: `quiz-${q.id}`,
+        kind: 'quiz' as const,
+        title: q.title,
+        dueAt: q.due_at || null,
+        dueMs: q.due_at ? new Date(q.due_at).getTime() : null,
+        subtitle: `${q.duration_minutes} menit · KKM ${q.passing_score} · Belum dikerjakan`,
+      }))
+
+    return [...taskItems, ...quizItems]
+      .sort((a, b) => {
+        if (a.dueMs === null && b.dueMs === null) return a.title.localeCompare(b.title, 'id')
+        if (a.dueMs === null) return 1
+        if (b.dueMs === null) return -1
+        return a.dueMs - b.dueMs
+      })
       .slice(0, 3)
-  }, [teacher, assignments, submissions])
+  }, [teacher, assignments, submissions, quizzes, quizAttempts, profile.id])
 
   const stats = teacher
     ? [
@@ -258,23 +300,23 @@ export default function Dashboard({
         <div className="action-queue-head">
           <div>
             <h2>
-              {teacher ? '⚡ Prioritas Penilaian Terbaru' : '⚡ Tugas Mendekati Tenggat'}
+              {teacher ? '⚡ Prioritas Penilaian Terbaru' : '⚡ 3 Tenggat Terdekat'}
             </h2>
             <small>
               {teacher
                 ? recentUngradedSubmissions.length > 0
                   ? `Menampilkan ${recentUngradedSubmissions.length} dari ${pending} pengumpulan yang menunggu penilaian.`
                   : 'Seluruh pengumpulan santri telah selesai dinilai.'
-                : upcomingStudentAssignments.length > 0
-                  ? 'Segera selesaikan dan unggah tugas berikut sebelum batas waktu berakhir.'
-                  : 'Semua tugas aktif sudah dikumpulkan. Pertahankan kedisiplinan Anda!'}
+                : upcomingDeadlines.length > 0
+                  ? 'Gabungan tugas dan kuis terdekat yang belum diselesaikan.'
+                  : 'Semua tugas dan kuis aktif sudah selesai. Pertahankan kedisiplinan Anda!'}
             </small>
           </div>
           <button
             type="button"
-            onClick={() => setPage(teacher ? 'Pengumpulan' : 'Tugas Saya')}
+            onClick={() => setPage(teacher ? 'Pengumpulan' : 'Agenda')}
           >
-            {teacher ? `Lihat Semua (${pending}) →` : 'Semua Tugas →'}
+            {teacher ? `Lihat Semua (${pending}) →` : 'Lihat Agenda →'}
           </button>
         </div>
 
@@ -314,34 +356,35 @@ export default function Dashboard({
               })}
             </div>
           )
-        ) : upcomingStudentAssignments.length === 0 ? (
+        ) : upcomingDeadlines.length === 0 ? (
           <div className="action-queue-empty">
-            <span>✓ Tidak ada tugas yang tertunda.</span>
+            <span>✓ Tidak ada tugas atau kuis yang tertunda.</span>
           </div>
         ) : (
           <div className="action-queue-list">
-            {upcomingStudentAssignments.map((task) => {
-              const rem = formatRemainingDeadline(task.due_at, nowTs)
+            {upcomingDeadlines.map((item) => {
+              const rem = item.dueAt ? formatRemainingDeadline(item.dueAt, nowTs) : null
               return (
-                <div className="action-queue-row" key={task.id}>
+                <div className="action-queue-row" key={item.id}>
                   <div className="action-queue-info">
                     <div className="action-queue-badges">
-                      <span className={`deadline-chip ${rem.tone}`}>⏱ {rem.label}</span>
-                      <small className="mono-date">Tenggat: {date(task.due_at)}</small>
+                      <span className="pill">{item.kind === 'quiz' ? 'Kuis' : 'Tugas'}</span>
+                      {rem ? (
+                        <>
+                          <span className={`deadline-chip ${rem.tone}`}>⏱ {rem.label}</span>
+                          <small className="mono-date">Tenggat: {date(item.dueAt!)}</small>
+                        </>
+                      ) : (
+                        <small className="mono-date">Tanpa batas tanggal</small>
+                      )}
                     </div>
-                    <strong>{task.title}</strong>
-                    {task.description && (
-                      <small className="action-queue-sub">
-                        {task.description.length > 95
-                          ? `${task.description.slice(0, 95)}...`
-                          : task.description}
-                      </small>
-                    )}
+                    <strong>{item.title}</strong>
+                    <small className="action-queue-sub">{item.subtitle}</small>
                   </div>
                   <button
                     type="button"
                     className="primary"
-                    onClick={() => setPage('Tugas Saya')}
+                    onClick={() => setPage(item.kind === 'quiz' ? 'Kuis' : 'Tugas Saya')}
                   >
                     Kerjakan →
                   </button>
