@@ -34,6 +34,7 @@ export default function UsersPage({
   const [bulkBusy, setBulkBusy] = useState(false)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [bulkClassId, setBulkClassId] = useState('')
+  const [actionStudentId, setActionStudentId] = useState<string | null>(null)
 
   const [confirmState, setConfirmState] = useState<{
     title: string
@@ -71,6 +72,10 @@ export default function UsersPage({
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
   const allVisibleSelected = list.length > 0 && list.every((s) => selectedSet.has(s.id))
+  const actionStudent = useMemo(
+    () => (actionStudentId ? students.find((s) => s.id === actionStudentId) || null : null),
+    [actionStudentId, students]
+  )
 
   function toggleSelectAll() {
     if (allVisibleSelected) {
@@ -154,6 +159,22 @@ export default function UsersPage({
         }
       },
     })
+  }
+
+  async function handleCopyEmail(email: string) {
+    try {
+      await navigator.clipboard.writeText(email)
+      toastSuccess('Email akun disalin ke clipboard.')
+    } catch {
+      toastError('Browser membatasi akses clipboard.')
+    }
+  }
+
+  function statusLabel(status: string) {
+    if (status === 'active') return 'Aktif'
+    if (status === 'pending') return 'Menunggu'
+    if (status === 'inactive') return 'Nonaktif'
+    return status
   }
 
   function openResetPasswordModal(s: Profile) {
@@ -349,7 +370,7 @@ export default function UsersPage({
         </select>
         <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
           <option value="">Semua status</option>
-          <option value="pending">pending (Menunggu ACC)</option>
+          <option value="pending">Menunggu ACC</option>
           <option value="active">Aktif</option>
           <option value="inactive">Nonaktif</option>
         </select>
@@ -357,21 +378,8 @@ export default function UsersPage({
 
       {/* Bilah Aksi Massal */}
       {selectedIds.length > 0 && (
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '10px',
-            padding: '12px 14px',
-            borderRadius: '10px',
-            background: '#f0fdfa',
-            border: '1px solid #99f6e4',
-            marginBottom: '12px',
-          }}
-        >
-          <b style={{ color: '#0f766e', fontSize: '0.92rem' }}>
+        <div className="users-bulk-bar">
+          <b className="users-bulk-count">
             ✓ {selectedIds.length} santri dipilih
           </b>
 
@@ -453,7 +461,7 @@ export default function UsersPage({
                 return (
                   <tr
                     key={s.id}
-                    style={{ background: isChecked ? '#f0fdfa' : undefined }}
+                    style={{ background: isChecked ? 'var(--accent-subtle)' : undefined }}
                   >
                     <td>
                       <input
@@ -483,53 +491,19 @@ export default function UsersPage({
                     </td>
                     <td>
                       <span className={`status ${s.status}`}>
-                        {s.status === 'active'
-                          ? 'Aktif'
-                          : s.status === 'pending'
-                            ? 'Menunggu'
-                            : s.status === 'inactive'
-                              ? 'Nonaktif'
-                              : s.status}
+                        {statusLabel(s.status)}
                       </span>
                     </td>
                     <td>
-                      <div className="users-actions-row">
-                        <button
-                          type="button"
-                          className="small-button"
-                          disabled={isBusy}
-                          onClick={() => openEditModal(s)}
-                        >
-                          Ubah Nama
-                        </button>
-                        <button
-                          type="button"
-                          className="small-button"
-                          disabled={isBusy}
-                          onClick={() => openResetPasswordModal(s)}
-                          title="Atur ulang kata sandi santri secara langsung"
-                        >
-                          Reset Sandi
-                        </button>
-                        <button
-                          type="button"
-                          className="small-button"
-                          disabled={isBusy}
-                          onClick={() =>
-                            change(s, 'status', s.status === 'active' ? 'inactive' : 'active')
-                          }
-                        >
-                          {s.status === 'active' ? 'Nonaktifkan' : 'Aktifkan'}
-                        </button>
-                        <button
-                          type="button"
-                          className="small-button danger"
-                          disabled={isBusy}
-                          onClick={() => handleDeleteStudent(s)}
-                        >
-                          {isBusy ? 'Memproses...' : 'Hapus'}
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        className="small-button user-action-trigger"
+                        disabled={isBusy}
+                        onClick={() => setActionStudentId(s.id)}
+                        title={`Kelola akun ${s.full_name}`}
+                      >
+                        {isBusy ? 'Memproses...' : 'Aksi ▾'}
+                      </button>
                     </td>
                   </tr>
                 )
@@ -537,6 +511,120 @@ export default function UsersPage({
             </tbody>
           </table>
         </div>
+      )}
+
+      {actionStudent && (
+        <Modal
+          title="Aksi Akun Pengguna"
+          onClose={() => setActionStudentId(null)}
+        >
+          <div className="user-action-panel">
+            <div className="user-action-head">
+              <span className="user-action-avatar">
+                {(actionStudent.full_name || 'S').slice(0, 1).toUpperCase()}
+              </span>
+              <div className="user-action-meta">
+                <b>{actionStudent.full_name}</b>
+                <small>{actionStudent.email}</small>
+              </div>
+              <span className={`status ${actionStudent.status}`}>
+                {statusLabel(actionStudent.status)}
+              </span>
+            </div>
+
+            <div className="user-action-class-row">
+              <span>Kelas Akun</span>
+              <select
+                disabled={busyId === actionStudent.id}
+                value={actionStudent.class_id || ''}
+                onChange={(e) => change(actionStudent, 'class_id', e.target.value || null)}
+              >
+                <option value="">Belum ditentukan</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="user-action-list">
+              <button
+                type="button"
+                className="user-action-item"
+                disabled={busyId === actionStudent.id}
+                onClick={() => {
+                  const target = actionStudent
+                  setActionStudentId(null)
+                  openEditModal(target)
+                }}
+              >
+                <span>Ubah Nama Lengkap</span>
+                <small>Perbarui identitas akun</small>
+              </button>
+
+              <button
+                type="button"
+                className="user-action-item"
+                disabled={busyId === actionStudent.id}
+                onClick={() => {
+                  const target = actionStudent
+                  setActionStudentId(null)
+                  openResetPasswordModal(target)
+                }}
+              >
+                <span>Atur Ulang Kata Sandi</span>
+                <small>Tetapkan sandi baru langsung</small>
+              </button>
+
+              <button
+                type="button"
+                className={`user-action-item ${actionStudent.status === 'active' ? '' : 'accent'}`}
+                disabled={busyId === actionStudent.id}
+                onClick={() => {
+                  const nextStatus = actionStudent.status === 'active' ? 'inactive' : 'active'
+                  change(actionStudent, 'status', nextStatus)
+                }}
+              >
+                <span>
+                  {actionStudent.status === 'active'
+                    ? 'Nonaktifkan Akun'
+                    : actionStudent.status === 'pending'
+                      ? 'Setujui & Aktifkan Akun'
+                      : 'Aktifkan Kembali Akun'}
+                </span>
+                <small>
+                  {actionStudent.status === 'active'
+                    ? 'Batasi akses masuk sementara'
+                    : 'Izinkan santri masuk ke portal'}
+                </small>
+              </button>
+
+              <button
+                type="button"
+                className="user-action-item"
+                onClick={() => handleCopyEmail(actionStudent.email)}
+              >
+                <span>Salin Email Akun</span>
+                <small>{actionStudent.email}</small>
+              </button>
+
+              <button
+                type="button"
+                className="user-action-item danger"
+                disabled={busyId === actionStudent.id}
+                onClick={() => {
+                  const target = actionStudent
+                  setActionStudentId(null)
+                  handleDeleteStudent(target)
+                }}
+              >
+                <span>Hapus Akun Permanen</span>
+                <small>Hapus akun beserta berkas & riwayat</small>
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
 
       {editingStudent && (
