@@ -623,6 +623,14 @@ export default function UsersPage({
                 <small>Hapus akun beserta berkas & riwayat</small>
               </button>
             </div>
+
+            <button
+              type="button"
+              className="user-action-back-btn"
+              onClick={() => setActionStudentId(null)}
+            >
+              ← Kembali
+            </button>
           </div>
         </Modal>
       )}
@@ -645,9 +653,24 @@ export default function UsersPage({
             {editError && (
               <p style={{ color: '#b91c1c', fontSize: '0.88rem', marginTop: 0 }}>{editError}</p>
             )}
-            <button className="primary full" disabled={savingName}>
-              {savingName ? 'Menyimpan...' : 'Simpan Perubahan'}
-            </button>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                className="user-action-back-btn"
+                style={{ width: 'auto', flexShrink: 0 }}
+                disabled={savingName}
+                onClick={() => {
+                  const id = editingStudent.id
+                  setEditingStudent(null)
+                  setActionStudentId(id)
+                }}
+              >
+                ← Kembali
+              </button>
+              <button className="primary full" disabled={savingName}>
+                {savingName ? 'Menyimpan...' : 'Simpan Perubahan'}
+              </button>
+            </div>
           </form>
         </Modal>
       )}
@@ -705,9 +728,24 @@ export default function UsersPage({
             {resetError && (
               <p style={{ color: '#b91c1c', fontSize: '0.88rem', marginTop: 0 }}>{resetError}</p>
             )}
-            <button className="primary full" disabled={savingPassword}>
-              {savingPassword ? 'Menyimpan Kata Sandi...' : 'Simpan Kata Sandi Baru'}
-            </button>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                className="user-action-back-btn"
+                style={{ width: 'auto', flexShrink: 0 }}
+                disabled={savingPassword}
+                onClick={() => {
+                  const id = resettingStudent.id
+                  setResettingStudent(null)
+                  setActionStudentId(id)
+                }}
+              >
+                ← Kembali
+              </button>
+              <button className="primary full" disabled={savingPassword}>
+                {savingPassword ? 'Menyimpan Kata Sandi...' : 'Simpan Kata Sandi Baru'}
+              </button>
+            </div>
           </form>
         </Modal>
       )}

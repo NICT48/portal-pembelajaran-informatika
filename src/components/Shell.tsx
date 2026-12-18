@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Profile } from '../lib/types'
 import PortalGuideModal from './PortalGuideModal'
+import ScrollToTopButton from './ScrollToTopButton'
 
 interface NavGroup {
   label: string
@@ -353,6 +354,7 @@ export default function Shell({
         <section className="content">{children}</section>
       </main>
       {guideOpen && <PortalGuideModal role={profile.role} onClose={() => setGuideOpen(false)} />}
+      <ScrollToTopButton />
     </div>
   )
 }
