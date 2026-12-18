@@ -3768,22 +3768,22 @@ table select {
 
 .user-action-panel {
   display: grid;
-  gap: 14px;
+  gap: 10px;
 }
 
 .user-action-head {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: var(--radius-md);
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
   background: var(--surface-soft);
   border: 1px solid var(--border);
 }
 
 .user-action-avatar {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
@@ -3793,68 +3793,114 @@ table select {
   color: var(--accent);
   font-family: var(--font-mono);
   font-weight: 700;
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .user-action-meta {
   display: grid;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
   flex: 1;
 }
 
 .user-action-meta b {
-  font-size: 14px;
+  font-size: 13.5px;
+  line-height: 1.25;
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .user-action-meta small {
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 1.2;
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .user-action-class-row {
   display: grid;
-  gap: 6px;
+  gap: 4px;
 }
 
 .user-action-class-row span {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--text-muted);
 }
 
+.user-action-class-row select {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-sm);
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 13px;
+  color-scheme: light;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.user-action-class-row select:hover {
+  border-color: var(--accent);
+}
+
+.user-action-class-row select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+[data-theme='dark'] .user-action-class-row select {
+  color-scheme: dark;
+  background: var(--input-bg);
+  border-color: var(--border-input);
+  color: var(--text);
+}
+
 .user-action-list {
   display: grid;
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
 }
 
 .user-action-item {
   width: 100%;
   display: grid;
-  gap: 2px;
+  gap: 1px;
   text-align: left;
-  padding: 11px 14px;
+  padding: 8px 11px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
   cursor: pointer;
+  min-width: 0;
   transition: background-color 0.16s ease, border-color 0.16s ease;
 }
 
+[data-theme='dark'] .user-action-item {
+  background: var(--surface-soft);
+  border-color: var(--border);
+}
+
 .user-action-item span {
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 600;
+  line-height: 1.25;
 }
 
 .user-action-item small {
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.2;
   color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .user-action-item:hover:not(:disabled) {
@@ -3875,7 +3921,16 @@ table select {
 }
 
 .user-action-item.danger {
-  border-color: rgba(220, 38, 38, 0.3);
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 9px 12px;
+  background: rgba(220, 38, 38, 0.05);
+  border-color: rgba(220, 38, 38, 0.28);
+}
+
+[data-theme='dark'] .user-action-item.danger {
+  background: rgba(220, 38, 38, 0.09);
+  border-color: rgba(248, 113, 113, 0.30);
 }
 
 .user-action-item.danger span {
@@ -3886,6 +3941,12 @@ table select {
 }
 
 .user-action-item.danger:hover:not(:disabled) {
-  background: rgba(220, 38, 38, 0.08);
+  background: rgba(220, 38, 38, 0.12);
   border-color: rgba(220, 38, 38, 0.5);
+}
+
+@media (max-width: 440px) {
+  .user-action-list {
+    grid-template-columns: 1fr;
+  }
 }
