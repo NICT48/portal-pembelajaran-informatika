@@ -483,8 +483,10 @@ export default function Dashboard({
           </div>
 
           {loadingReadingSummary ? (
-            <div className="action-queue-empty">
-              <span>Memuat ringkasan progres baca...</span>
+            <div className="skeleton-list" aria-label="Memuat ringkasan progres baca">
+              <div className="skeleton-row" />
+              <div className="skeleton-row" />
+              <div className="skeleton-row" />
             </div>
           ) : classReadingProgress.length === 0 ? (
             <div className="action-queue-empty">

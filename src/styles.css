@@ -1056,8 +1056,8 @@ table select {
 .hero {
   position: relative;
   overflow: hidden;
-  padding: var(--space-8);
-  border-radius: var(--radius-lg);
+  padding: 20px 24px;
+  border-radius: var(--radius-md);
   background-color: var(--surface);
   background-image: radial-gradient(circle at 16% 24%, var(--accent-glow), transparent 48%),
     radial-gradient(circle at 92% 14%, rgba(13, 148, 136, 0.12), transparent 44%);
@@ -1107,19 +1107,20 @@ table select {
   letter-spacing: 0.04em;
 }
 .hero h1 {
-  font-size: clamp(24px, 3vw, 34px);
+  font-size: clamp(20px, 2.5vw, 27px);
   font-weight: 700;
+  line-height: 1.2;
   max-width: 720px;
-  margin: var(--space-3) 0 var(--space-2);
+  margin: 4px 0 6px;
 }
 .hero p {
   color: var(--text-body);
-  font-size: 15px;
+  font-size: 13.5px;
   max-width: 680px;
 }
 .hero blockquote {
-  margin: var(--space-5) 0 0;
-  padding: var(--space-3) var(--space-4);
+  margin: 12px 0 0;
+  padding: 8px 12px;
   border-left: 3px solid var(--accent);
   background: var(--surface-soft);
   border-top: 1px solid var(--border);
@@ -1127,7 +1128,7 @@ table select {
   border-bottom: 1px solid var(--border);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   color: var(--text-body);
-  font-size: 13.5px;
+  font-size: 12.5px;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
@@ -1667,6 +1668,9 @@ table select {
 .status {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 78px;
+  white-space: nowrap;
   padding: 3px 10px;
   border-radius: 999px;
   background: var(--surface-soft);
@@ -1755,7 +1759,8 @@ th {
   font-weight: 600;
   font-size: 11px;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
 }
 tr:last-child td { border-bottom: 0; }
 tbody tr {
@@ -3704,12 +3709,14 @@ table select {
 
 .badge-tile {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 9px;
-  padding: 8px 10px;
+  min-height: 62px;
+  padding: 9px 11px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface-soft);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .badge-tile.earned {
@@ -3718,12 +3725,19 @@ table select {
 }
 
 .badge-tile.locked {
-  opacity: 0.62;
+  opacity: 0.68;
+}
+
+.badge-tile.locked .badge-tile-ico {
+  filter: grayscale(0.92);
+  opacity: 0.48;
 }
 
 .badge-tile-ico {
-  font-size: 22px;
+  font-size: 20px;
+  line-height: 1.2;
   flex-shrink: 0;
+  margin-top: 1px;
 }
 
 .badge-tile b {
@@ -3950,4 +3964,24 @@ table select {
   .user-action-list {
     grid-template-columns: 1fr;
   }
+}
+
+/* ==================== SKELETON LOADING SHIMMER ==================== */
+.skeleton-list {
+  display: grid;
+  gap: 10px;
+}
+
+.skeleton-row {
+  height: 54px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: linear-gradient(
+    90deg,
+    var(--shimmer-base) 25%,
+    var(--shimmer-highlight) 50%,
+    var(--shimmer-base) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
 }

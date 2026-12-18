@@ -164,7 +164,11 @@ export default function AgendaPage({
       {error && <p className="notice error">{error}</p>}
 
       {loading ? (
-        <p style={{ color: 'var(--text-muted)' }}>Memuat jadwal tenggat...</p>
+        <div className="skeleton-list" aria-label="Memuat jadwal tenggat">
+          <div className="skeleton-row" />
+          <div className="skeleton-row" />
+          <div className="skeleton-row" />
+        </div>
       ) : groups.length === 0 ? (
         <Empty text="Belum ada agenda tugas atau kuis untuk ditampilkan." />
       ) : (
