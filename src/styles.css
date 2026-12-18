@@ -642,10 +642,10 @@ table select {
   background: var(--surface);
   border-right: 1px solid var(--border);
   color: var(--text);
-  padding: var(--space-5) var(--space-4);
+  padding: var(--space-4) var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
   z-index: 30;
   backdrop-filter: blur(22px) saturate(175%);
   -webkit-backdrop-filter: blur(22px) saturate(175%);
@@ -674,9 +674,25 @@ table select {
 .sidebar nav {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   overflow-y: auto;
-  padding-bottom: var(--space-3);
+  padding-right: 4px;
+  padding-bottom: var(--space-2);
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent-border) transparent;
+}
+.sidebar nav::-webkit-scrollbar {
+  width: 5px;
+}
+.sidebar nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar nav::-webkit-scrollbar-thumb {
+  background: var(--accent-border);
+  border-radius: 999px;
+}
+.sidebar nav::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
 }
 
 .nav-group {
@@ -707,8 +723,8 @@ table select {
   background: transparent;
   color: var(--text);
   text-align: left;
-  min-height: 42px;
-  padding: 8px var(--space-3) 8px 14px;
+  min-height: 38px;
+  padding: 6px var(--space-3) 6px 12px;
   border-radius: var(--radius-md);
   font-weight: 500;
   font-size: 13.5px;
