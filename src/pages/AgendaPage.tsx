@@ -137,7 +137,7 @@ export default function AgendaPage({
         }
       />
 
-      <div className="tabs" style={{ marginBottom: '16px', maxWidth: '380px' }}>
+      <div className="tabs" style={{ margin: '0 0 16px', maxWidth: '440px', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
         <button
           type="button"
           className={filter === 'all' ? 'active' : ''}
