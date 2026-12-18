@@ -642,10 +642,10 @@ table select {
   background: var(--surface);
   border-right: 1px solid var(--border);
   color: var(--text);
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-4) var(--space-3) var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 8px;
   z-index: 30;
   backdrop-filter: blur(22px) saturate(175%);
   -webkit-backdrop-filter: blur(22px) saturate(175%);
@@ -672,6 +672,8 @@ table select {
 }
 
 .sidebar nav {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -857,34 +859,48 @@ table select {
 }
 
 .logout {
-  margin-top: auto;
-  border: 1px solid var(--border);
-  background: var(--surface-soft);
+  flex-shrink: 0;
+  margin-top: 0;
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--text);
-  min-height: 42px;
-  padding: 10px var(--space-3);
+  min-height: 36px;
+  padding: 5px var(--space-3) 5px 12px;
   border-radius: var(--radius-md);
-  font-weight: 600;
+  font-weight: 500;
   font-size: 13.5px;
-  display: inline-flex;
+  text-align: left;
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: var(--glass-specular);
+  justify-content: flex-start;
+  gap: 11px;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 .logout-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-subtle);
+  border: 1px solid var(--accent-border);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   color: var(--accent);
-  transition: color 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 .logout-ico svg {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
   display: block;
+}
+[data-theme='dark'] .logout-ico {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(52, 211, 153, 0.22);
+  color: #10B981;
 }
 .logout:hover {
   background: #FEF2F2;
@@ -895,8 +911,8 @@ table select {
   color: #DC2626;
 }
 [data-theme='dark'] .logout {
-  background: var(--surface-soft);
-  border-color: var(--border);
+  background: transparent;
+  border-color: transparent;
 }
 [data-theme='dark'] .logout:hover {
   background: #291416;
@@ -915,8 +931,8 @@ table select {
   background: var(--surface);
   color: var(--text-body);
   border-radius: var(--radius-sm);
-  min-height: 40px;
-  padding: 6px var(--space-3);
+  min-height: 32px;
+  padding: 4px 10px;
   font-size: 12px;
   font-weight: 600;
 }
@@ -947,7 +963,7 @@ table select {
 .main::before {
   content: '';
   position: fixed;
-  top: 64px;
+  top: 52px;
   right: 0;
   width: min(640px, 88vw);
   height: 360px;
@@ -960,7 +976,7 @@ table select {
 }
 
 .main > header {
-  height: 64px;
+  height: 52px;
   position: sticky;
   top: 0;
   z-index: 20;
@@ -968,21 +984,21 @@ table select {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: 0 var(--space-8);
+  padding: 0 var(--space-6);
   border-bottom: 1px solid var(--border);
   background: var(--header-bg);
   backdrop-filter: blur(20px) saturate(175%);
   -webkit-backdrop-filter: blur(20px) saturate(175%);
-  box-shadow: 0 4px 20px -4px rgba(6, 78, 59, 0.05);
+  box-shadow: 0 2px 14px -4px rgba(6, 78, 59, 0.05);
 }
 .header-left, .header-right {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
-.header-left > div { display: grid; }
-.header-left b { font-size: 15px; font-weight: 600; }
-.main > header small { color: var(--text-muted); font-size: 12px; }
+.header-left > div { display: grid; gap: 1px; }
+.header-left b { font-size: 14px; font-weight: 600; line-height: 1.2; }
+.main > header small { color: var(--text-muted); font-size: 11px; line-height: 1.2; }
 
 .theme-toggle:hover {
   background: var(--surface-hover);
@@ -993,14 +1009,14 @@ table select {
 .user-chip {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  min-height: 40px;
-  padding: 4px 10px 4px 5px;
-  border-radius: var(--radius-md);
+  gap: 8px;
+  min-height: 34px;
+  padding: 2px 8px 2px 3px;
+  border-radius: var(--radius-sm);
 }
 .user-chip > span {
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
@@ -2869,7 +2885,7 @@ body[data-exam-focus='true'] .shell {
 
   .sidebar .logout {
     flex-shrink: 0;
-    margin-top: auto;
+    margin-top: 0;
     width: 100%;
     position: relative;
     z-index: 2;
@@ -3454,28 +3470,36 @@ table select {
    PANDUAN PORTAL (TOMBOL SIDEBAR & ISI MODAL)
    ========================================================================== */
 .guide-btn {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
+  justify-content: flex-start;
+  gap: 11px;
   width: 100%;
-  min-height: 40px;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface-soft);
-  color: var(--text-body);
-  font-size: 13px;
-  font-weight: 600;
+  min-height: 36px;
+  padding: 5px var(--space-3) 5px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
   cursor: pointer;
-  margin-bottom: var(--space-2);
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  margin-top: 0;
+  margin-bottom: 0;
+  box-shadow: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
 .guide-btn:hover {
-  background: var(--accent-subtle);
+  background: var(--surface-hover);
   border-color: var(--accent-border);
   color: var(--text);
+}
+.guide-btn:hover .logout-ico {
+  border-color: var(--accent);
+  box-shadow: 0 0 10px var(--accent-glow);
 }
 
 .guide-list {
