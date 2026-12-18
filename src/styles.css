@@ -3505,3 +3505,194 @@ table select {
   line-height: 1.5;
   color: var(--text-muted);
 }
+
+/* ==========================================================================
+   ANALISIS BUTIR SOAL KUIS, AGENDA TENGGAT, & LENCANA PENCAPAIAN SANTRI
+   ========================================================================== */
+.item-analysis {
+  display: grid;
+  gap: 10px;
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.item-analysis-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.item-analysis-row {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+}
+
+.item-analysis-row.most-missed {
+  border-color: rgba(220, 38, 38, 0.45);
+  background: rgba(220, 38, 38, 0.05);
+}
+
+[data-theme='dark'] .item-analysis-row.most-missed {
+  border-color: rgba(248, 113, 113, 0.45);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.item-analysis-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.item-analysis-pct {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.item-analysis-text {
+  margin: 6px 0 8px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.mini-progress {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.mini-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.mini-progress span.good { background: #10b981; }
+.mini-progress span.mid { background: #f59e0b; }
+.mini-progress span.low { background: #ef4444; }
+
+.agenda-groups {
+  display: grid;
+  gap: 18px;
+}
+
+.agenda-group-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.agenda-list {
+  display: grid;
+  gap: 10px;
+}
+
+.agenda-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.agenda-row-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.agenda-row-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.agenda-row-main small {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+@media (max-width: 640px) {
+  .agenda-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.achievement-card {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.achievement-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.achievement-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.achievement-head small {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.badge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.badge-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+}
+
+.badge-tile.earned {
+  border-color: var(--accent-border);
+  background: var(--accent-subtle);
+}
+
+.badge-tile.locked {
+  opacity: 0.62;
+}
+
+.badge-tile-ico {
+  font-size: 22px;
+  flex-shrink: 0;
+}
+
+.badge-tile b {
+  display: block;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.badge-tile small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}

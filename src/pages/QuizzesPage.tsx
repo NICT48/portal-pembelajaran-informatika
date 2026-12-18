@@ -73,6 +73,7 @@ export default function QuizzesPage({
   const [previewQuestions, setPreviewQuestions] = useState<QuizQuestion[]>([])
   const [resultsQuiz, setResultsQuiz] = useState<Quiz | null>(null)
   const [resultsAttempts, setResultsAttempts] = useState<QuizAttempt[]>([])
+  const [resultsQuestions, setResultsQuestions] = useState<QuizQuestion[]>([])
   const [loadingModal, setLoadingModal] = useState(false)
 
   // State Pengerjaan Kuis (Santri)
@@ -400,7 +401,9 @@ export default function QuizzesPage({
     setResultsQuiz(q)
     setLoadingModal(true)
     try {
-      setResultsAttempts(await listQuizAttempts(q.id))
+      const [attList, qList] = await Promise.all([listQuizAttempts(q.id), listQuizQuestions(q.id)])
+      setResultsAttempts(attList)
+      setResultsQuestions(qList)
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Gagal memuat hasil nilai kuis.')
     } finally {
@@ -1127,6 +1130,7 @@ export default function QuizzesPage({
             <QuizResultsModal
               quiz={resultsQuiz}
               attempts={resultsAttempts}
+              questions={resultsQuestions}
               loading={loadingModal}
               classMap={classMap}
               onClose={() => setResultsQuiz(null)}

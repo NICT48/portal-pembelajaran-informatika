@@ -1,0 +1,144 @@
+import { useMemo } from 'react'
+import type { Assignment, Material, Submission } from '../lib/types'
+import type { ReadingProgress } from '../lib/readingProgress'
+import type { Quiz, QuizAttempt } from '../lib/quizzes'
+
+type Achievement = {
+  id: string
+  icon: string
+  title: string
+  desc: string
+  earned: boolean
+}
+
+export default function StudentBadgesCard({
+  studentId,
+  materials,
+  readingProgress,
+  assignments,
+  submissions,
+  quizzes,
+  attempts,
+}: {
+  studentId: string
+  materials: Material[]
+  readingProgress: ReadingProgress[]
+  assignments: Assignment[]
+  submissions: Submission[]
+  quizzes: Quiz[]
+  attempts: QuizAttempt[]
+}) {
+  const badges = useMemo<Achievement[]>(() => {
+    const completedMatIds = new Set(
+      readingProgress.filter((rp) => rp.status === 'completed').map((rp) => rp.material_id)
+    )
+
+    // Kelompokkan materi berdasarkan bab
+    const chapterMap = new Map<string, Material[]>()
+    for (const m of materials) {
+      const ch = (m.chapter || 'Materi Umum').trim()
+      const list = chapterMap.get(ch) || []
+      list.push(m)
+      chapterMap.set(ch, list)
+    }
+
+    const chapterBadges: Achievement[] = Array.from(chapterMap.entries()).map(([ch, list]) => {
+      const done = list.filter((m) => completedMatIds.has(m.id)).length
+      const total = list.length
+      return {
+        id: `ch-${ch}`,
+        icon: done === total && total > 0 ? '🏅' : '📘',
+        title: `Tuntas ${ch}`,
+        desc: `${done}/${total} sub-bab selesai dibaca`,
+        earned: total > 0 && done === total,
+      }
+    })
+
+    // Lencana Rajin Membaca (>= 50% materi selesai)
+    const totalDone = materials.filter((m) => completedMatIds.has(m.id)).length
+    const halfEarned = materials.length > 0 && totalDone / materials.length >= 0.5
+
+    // Lencana Disiplin Tugas (semua tugas aktif sudah dikumpulkan)
+    const submittedIds = new Set(
+      submissions.filter((s) => s.student_id === studentId).map((s) => s.assignment_id)
+    )
+    const tasksSubmitted = assignments.filter((a) => submittedIds.has(a.id)).length
+    const allTasksEarned = assignments.length > 0 && tasksSubmitted === assignments.length
+
+    // Lencana Lulus Semua Kuis (minimal 1 kuis selesai & semua attempt >= KKM)
+    const myAttempts = attempts.filter((a) => a.student_id === studentId)
+    const quizMap = new Map(quizzes.map((q) => [q.id, q]))
+    const allQuizPass =
+      myAttempts.length > 0 &&
+      myAttempts.every((a) => {
+        const q = quizMap.get(a.quiz_id)
+        const kkm = q ? q.passing_score : 75
+        return a.score >= kkm
+      })
+
+    return [
+      {
+        id: 'quiz-master',
+        icon: allQuizPass ? '🏆' : '🎯',
+        title: 'Lulus Semua Kuis',
+        desc:
+          myAttempts.length === 0
+            ? 'Kerjakan kuis dan capai KKM'
+            : allQuizPass
+              ? `${myAttempts.length} kuis di atas KKM`
+              : 'Tingkatkan skor agar semua di atas KKM',
+        earned: allQuizPass,
+      },
+      {
+        id: 'task-discipline',
+        icon: allTasksEarned ? '✅' : '📝',
+        title: 'Disiplin Tugas',
+        desc:
+          assignments.length === 0
+            ? 'Belum ada tugas aktif'
+            : `${tasksSubmitted}/${assignments.length} tugas dikumpulkan`,
+        earned: allTasksEarned,
+      },
+      {
+        id: 'active-reader',
+        icon: halfEarned ? '📚' : '📖',
+        title: 'Rajin Membaca',
+        desc:
+          materials.length === 0
+            ? 'Belum ada materi PDF'
+            : `${totalDone}/${materials.length} materi selesai`,
+        earned: halfEarned,
+      },
+      ...chapterBadges,
+    ]
+  }, [studentId, materials, readingProgress, assignments, submissions, quizzes, attempts])
+
+  const earnedCount = badges.filter((b) => b.earned).length
+
+  return (
+    <section className="achievement-card">
+      <div className="achievement-head">
+        <div>
+          <h3>Lencana Pencapaian</h3>
+          <small>
+            {earnedCount} dari {badges.length} lencana sudah diraih
+          </small>
+        </div>
+        <span className="pill">{earnedCount} diraih</span>
+      </div>
+      <div className="badge-grid">
+        {badges.map((b) => (
+          <div key={b.id} className={`badge-tile ${b.earned ? 'earned' : 'locked'}`}>
+            <span className="badge-tile-ico" aria-hidden="true">
+              {b.icon}
+            </span>
+            <div>
+              <b>{b.title}</b>
+              <small>{b.desc}</small>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}

@@ -1,15 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Assignment, Profile, Submission } from '../lib/types'
+import type { Assignment, Material, Profile, Submission } from '../lib/types'
+import type { ReadingProgress } from '../lib/readingProgress'
+import StudentBadgesCard from '../components/StudentBadgesCard'
 import { listQuizAttempts, listQuizzes, type Quiz, type QuizAttempt } from '../lib/quizzes'
 import { date } from '../lib/format'
 import { Empty, PageHead } from '../components/UI'
 
 export default function MyGradesPage({
   profile,
+  materials,
+  readingProgress,
   assignments,
   submissions,
 }: {
   profile: Profile
+  materials: Material[]
+  readingProgress: ReadingProgress[]
   assignments: Assignment[]
   submissions: Submission[]
 }) {
@@ -112,6 +118,16 @@ export default function MyGradesPage({
       </div>
 
       {error && <p className="notice error">{error}</p>}
+
+      <StudentBadgesCard
+        studentId={profile.id}
+        materials={materials}
+        readingProgress={readingProgress}
+        assignments={assignments}
+        submissions={submissions}
+        quizzes={quizzes}
+        attempts={attempts}
+      />
 
       <h3 style={{ margin: '20px 0 10px', fontSize: '15px' }}>Daftar Tugas</h3>
       {assignments.length === 0 ? (

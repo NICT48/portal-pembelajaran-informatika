@@ -29,6 +29,7 @@ const SubmissionsPage = lazy(() => import('./pages/SubmissionsPage'))
 const StoragePage = lazy(() => import('./pages/StoragePage'))
 const GradesSummaryPage = lazy(() => import('./pages/GradesSummaryPage'))
 const MyGradesPage = lazy(() => import('./pages/MyGradesPage'))
+const AgendaPage = lazy(() => import('./pages/AgendaPage'))
 
 function PortalApp() {
   const { toastSuccess, toastError } = useToast()
@@ -389,10 +390,22 @@ function PortalApp() {
       />
     )
   }
+  if (page === 'Agenda') {
+    content = (
+      <AgendaPage
+        profile={profile}
+        assignments={assignments}
+        submissions={submissions}
+        onNavigate={navigateTo}
+      />
+    )
+  }
   if (page === 'Nilai Saya' && profile.role === 'student') {
     content = (
       <MyGradesPage
         profile={profile}
+        materials={materials}
+        readingProgress={readingProgress}
         assignments={assignments}
         submissions={submissions}
       />
