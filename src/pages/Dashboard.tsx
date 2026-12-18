@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Assignment, ClassRoom, Material, Profile, Submission } from '../lib/types'
-import type { ReadingProgress } from '../lib/readingProgress'
+import { getTeacherReadingSummary, type ReadingProgress, type TeacherReadingSummary } from '../lib/readingProgress'
 import {
   createAnnouncement,
   deleteAnnouncement,
@@ -49,6 +49,8 @@ export default function Dashboard({
   const [leaderboard, setLeaderboard] = useState<ClassLeaderboardRow[]>([])
   const [quizzes, setQuizzes] = useState<Quiz[]>([])
   const [quizAttempts, setQuizAttempts] = useState<QuizAttempt[]>([])
+  const [readingSummary, setReadingSummary] = useState<TeacherReadingSummary[]>([])
+  const [loadingReadingSummary, setLoadingReadingSummary] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Announcement | null>(null)
   const [nowTs, setNowTs] = useState<number>(() => Date.now())
 
@@ -72,6 +74,23 @@ export default function Dashboard({
   useEffect(() => {
     loadAnnouncements()
   }, [loadAnnouncements])
+
+  useEffect(() => {
+    if (!teacher) return
+    let cancelled = false
+    setLoadingReadingSummary(true)
+    getTeacherReadingSummary()
+      .then((rows) => {
+        if (!cancelled) setReadingSummary(rows)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingReadingSummary(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [teacher])
 
   useEffect(() => {
     if (teacher) return
@@ -155,6 +174,55 @@ export default function Dashboard({
       .sort((a, b) => new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime())
       .slice(0, 3)
   }, [teacher, submissions])
+
+  // Ringkasan progres baca materi per kelas untuk Guru (dari view material_reading_summary)
+  const classReadingProgress = useMemo(() => {
+    if (!teacher || readingSummary.length === 0) return []
+    const byClass = new Map<
+      string,
+      {
+        classId: string
+        className: string
+        completedTotal: number
+        readingTotal: number
+        targetTotal: number
+        materialIds: Set<string>
+      }
+    >()
+    for (const row of readingSummary) {
+      const existing = byClass.get(row.class_id)
+      if (existing) {
+        existing.completedTotal += row.completed_students
+        existing.readingTotal += row.reading_students
+        existing.targetTotal += row.target_students
+        existing.materialIds.add(row.material_id)
+      } else {
+        byClass.set(row.class_id, {
+          classId: row.class_id,
+          className: row.class_name || 'Kelas',
+          completedTotal: row.completed_students,
+          readingTotal: row.reading_students,
+          targetTotal: row.target_students,
+          materialIds: new Set([row.material_id]),
+        })
+      }
+    }
+    return Array.from(byClass.values())
+      .map((item) => {
+        const pct =
+          item.targetTotal > 0 ? Math.round((item.completedTotal / item.targetTotal) * 100) : 0
+        return {
+          classId: item.classId,
+          className: item.className,
+          materialsCount: item.materialIds.size,
+          completedTotal: item.completedTotal,
+          readingTotal: item.readingTotal,
+          targetTotal: item.targetTotal,
+          pct,
+        }
+      })
+      .sort((a, b) => a.className.localeCompare(b.className, 'id', { numeric: true }))
+  }, [teacher, readingSummary])
 
   // Antrean Prioritas Santri: 3 tenggat terdekat gabungan Tugas & Kuis yang belum selesai
   const upcomingDeadlines = useMemo(() => {
@@ -394,6 +462,73 @@ export default function Dashboard({
           </div>
         )}
       </section>
+
+      {/* Ringkasan Progres Baca per Kelas untuk Guru */}
+      {teacher && (
+        <section
+          className="stat action-queue-card"
+          aria-label="Progres Baca per Kelas"
+          style={{ marginTop: '14px' }}
+        >
+          <div className="action-queue-head">
+            <div>
+              <h2>📊 Progres Baca per Kelas</h2>
+              <small>
+                Persentase keterbacaan materi selesai oleh santri aktif pada setiap kelas.
+              </small>
+            </div>
+            <button type="button" onClick={() => setPage('Materi PDF')}>
+              Kelola Materi →
+            </button>
+          </div>
+
+          {loadingReadingSummary ? (
+            <div className="action-queue-empty">
+              <span>Memuat ringkasan progres baca...</span>
+            </div>
+          ) : classReadingProgress.length === 0 ? (
+            <div className="action-queue-empty">
+              <span>Belum ada data progres baca kelas.</span>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gap: '10px' }}>
+              {classReadingProgress.map((item) => {
+                const tone = item.pct >= 70 ? 'good' : item.pct >= 40 ? 'mid' : 'low'
+                return (
+                  <div
+                    key={item.classId}
+                    style={{
+                      display: 'grid',
+                      gap: '6px',
+                      padding: '10px 12px',
+                      borderRadius: 'var(--radius-sm)',
+                      border: '1px solid var(--border)',
+                      background: 'var(--surface-soft)',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '8px',
+                      }}
+                    >
+                      <strong style={{ fontSize: '13.5px' }}>{item.className}</strong>
+                      <small style={{ color: 'var(--text-muted)', fontSize: '12px' }}>
+                        {item.materialsCount} materi · {item.pct}% selesai ({item.completedTotal}/{item.targetTotal})
+                      </small>
+                    </div>
+                    <div className="mini-progress" aria-label={`Progres ${item.className}`}>
+                      <span className={tone} style={{ width: `${Math.min(100, item.pct)}%` }} />
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Kartu Rapor Singkat & Progres Belajar Santri */}
       {!teacher && studentReport && (
