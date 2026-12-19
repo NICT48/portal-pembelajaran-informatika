@@ -741,7 +741,7 @@ export default function QuizzesPage({
             }
           />
 
-          {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
+          {error && <p className="notice error">{error}</p>}
 
           {loading ? (
             <p style={{ color: '#64748b' }}>Memuat daftar kuis...</p>

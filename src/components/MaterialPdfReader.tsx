@@ -230,7 +230,7 @@ export default function MaterialPdfReader({
             }
             error={
               <div style={{ textAlign: 'center', padding: '24px 16px' }}>
-                <p style={{ margin: '0 0 10px', color: '#b91c1c' }}>
+                <p className="notice error" style={{ margin: '0 0 10px' }}>
                   PDF gagal ditampilkan di penampil ringan.
                 </p>
                 <a href={url} target="_blank" rel="noopener noreferrer" className="primary inline">

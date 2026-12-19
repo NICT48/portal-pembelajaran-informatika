@@ -651,7 +651,7 @@ export default function UsersPage({
               />
             </Field>
             {editError && (
-              <p style={{ color: '#b91c1c', fontSize: '0.88rem', marginTop: 0 }}>{editError}</p>
+              <p className="notice error" style={{ marginTop: 0 }}>{editError}</p>
             )}
             <div style={{ display: 'flex', gap: '8px' }}>
               <button
@@ -726,7 +726,7 @@ export default function UsersPage({
               </div>
             </Field>
             {resetError && (
-              <p style={{ color: '#b91c1c', fontSize: '0.88rem', marginTop: 0 }}>{resetError}</p>
+              <p className="notice error" style={{ marginTop: 0 }}>{resetError}</p>
             )}
             <div style={{ display: 'flex', gap: '8px' }}>
               <button
