@@ -94,15 +94,23 @@ export default function Dashboard({
 
   useEffect(() => {
     if (teacher) return
+    let cancelled = false
     getClassLeaderboard()
-      .then((rows) => setLeaderboard(rows))
+      .then((rows) => {
+        if (!cancelled) setLeaderboard(rows)
+      })
       .catch(() => {})
     Promise.all([listQuizzes(), listQuizAttempts()])
       .then(([qList, aList]) => {
-        setQuizzes(qList)
-        setQuizAttempts(aList)
+        if (!cancelled) {
+          setQuizzes(qList)
+          setQuizAttempts(aList)
+        }
       })
       .catch(() => {})
+    return () => {
+      cancelled = true
+    }
   }, [teacher])
 
   async function handleSaveAnnouncement(e: React.FormEvent<HTMLFormElement>) {
