@@ -213,12 +213,20 @@ export default function Shell({
   const [guideOpen, setGuideOpen] = useState(false)
   const [dark, setDark] = useState(() => {
     if (typeof window === 'undefined') return false
-    return localStorage.getItem('portal_theme') === 'dark'
+    try {
+      return window.localStorage.getItem('portal_theme') === 'dark'
+    } catch {
+      return false
+    }
   })
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
-    localStorage.setItem('portal_theme', dark ? 'dark' : 'light')
+    try {
+      window.localStorage.setItem('portal_theme', dark ? 'dark' : 'light')
+    } catch {
+      // Abaikan bila penyimpanan lokal diblokir atau penuh
+    }
   }, [dark])
 
   useEffect(() => {

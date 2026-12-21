@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Assignment, Material, Profile, Submission } from '../lib/types'
 import { deleteMaterial, signedUrl } from '../lib/api'
 import { supabase } from '../lib/supabase'
-import { date, fmt } from '../lib/format'
+import { date, fmt, toTimestamp } from '../lib/format'
 import { Empty, Modal, PageHead } from '../components/UI'
 import { ConfirmDialog } from '../components/Toast'
 import { useToast } from '../components/toastContext'
@@ -248,12 +248,13 @@ export default function StoragePage({
       return true
     })
 
-    return [...list].sort((a, b) => {
-      if (sortBy === 'size_desc') return (Number(b.size_bytes) || 0) - (Number(a.size_bytes) || 0)
-      const timeA = a.created_at ? new Date(a.created_at).getTime() : 0
-      const timeB = b.created_at ? new Date(b.created_at).getTime() : 0
-      return sortBy === 'newest' ? timeB - timeA : timeA - timeB
-    })
+    if (sortBy === 'size_desc') {
+      return [...list].sort((a, b) => (Number(b.size_bytes) || 0) - (Number(a.size_bytes) || 0))
+    }
+    return list
+      .map((item) => ({ item, ts: toTimestamp(item.created_at) }))
+      .sort((a, b) => (sortBy === 'newest' ? b.ts - a.ts : a.ts - b.ts))
+      .map((entry) => entry.item)
   }, [enrichedItems, search, categoryFilter, sortBy])
 
   async function handleOpen(item: EnrichedStorageItem) {

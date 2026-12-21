@@ -3344,37 +3344,13 @@ button.ghost:disabled,
   cursor: not-allowed;
 }
 
-.grades-head-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-@media (max-width: 768px) {
-  .grades-head-actions {
-    width: 100%;
-  }
-
-  .grades-head-actions button {
-    flex: 1 1 100%;
-    justify-content: center;
-    min-height: 44px;
-  }
-
-  .kkm-input-wrap {
-    justify-content: space-between;
-  }
-
-  .kkm-input-wrap input {
-    text-align: right;
-  }
-}
-
 /* ==========================================================================
    OPSI B — SERAGAMKAN TATA LETAK (REKAP NILAI, KELAS, KUIS, MATERI PDF)
    ========================================================================== */
 /* Rekap Nilai: tombol sejajar 1 baris & filter 4 kolom 1 baris di desktop */
 .grades-head-actions {
+  display: flex;
+  gap: 8px;
   flex-wrap: nowrap;
   align-items: center;
 }
@@ -3398,6 +3374,20 @@ button.ghost:disabled,
   .grades-head-actions {
     flex-wrap: wrap;
     width: 100%;
+  }
+
+  .grades-head-actions button {
+    flex: 1 1 100%;
+    justify-content: center;
+    min-height: 44px;
+  }
+
+  .kkm-input-wrap {
+    justify-content: space-between;
+  }
+
+  .kkm-input-wrap input {
+    text-align: right;
   }
 
   .grades-summary-page .filters {
