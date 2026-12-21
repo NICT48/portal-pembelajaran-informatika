@@ -346,3 +346,10 @@ Pastikan Build command `npm run build`, output `dist`, dan kedua environment var
 ### Refresh URL menghasilkan 404
 Pastikan file `public/_redirects` ada dan berisi `/* /index.html 200`, lalu push ulang ke GitHub.
 
+
+
+## Pembaruan Skrip SQL Keamanan & Kuis (Wajib Dijalankan Berurutan)
+Setelah `01_schema_and_security.sql` hingga `05_complete_schema_and_security.sql`, jalankan juga dua skrip terbaru berikut di **Supabase SQL Editor**:
+
+1. **`supabase/06_rls_and_rpc_hardening.sql`** — memperketat RLS, `REVOKE ... FROM PUBLIC`, serta validasi ketat path unggahan `submit_assignment_v2` (`split_part`).
+2. **`supabase/07_quiz_review_after_due.sql`** — membatasi review soal & kunci jawaban kuis santri (`get_quiz_review_for_student`) agar baru terbuka setelah batas waktu kuis berakhir.

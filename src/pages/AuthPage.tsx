@@ -13,13 +13,14 @@ export default function AuthPage({
   initialError?: string
   onClearInitialError?: () => void
 }) {
-  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login')
   const [role, setRole] = useState<'student' | 'teacher'>('student')
   const [classes, setClasses] = useState<ClassRoom[]>([])
   const [error, setError] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [show, setShow] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
 
   useEffect(() => {
     supabase
@@ -138,6 +139,35 @@ export default function AuthPage({
     }
   }
 
+  async function requestPasswordReset(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (busy) return
+    setBusy(true)
+    clearFeedback()
+    try {
+      const f = new FormData(e.currentTarget)
+      const email = String(f.get('email') || '').trim()
+      if (!email) {
+        setError('Masukkan email akun Anda.')
+        return
+      }
+      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin,
+      })
+      if (resetErr) {
+        setError(resetErr.message)
+      } else {
+        setSuccessMsg(
+          'Jika email terdaftar, tautan atur ulang kata sandi telah dikirim ke kotak masuk Anda.'
+        )
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengirim tautan reset kata sandi.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <main className="auth-page">
       <section className="auth-art" aria-label="Pengantar Portal">
@@ -225,6 +255,17 @@ export default function AuthPage({
                 </button>
               </form>
 
+              <button
+                type="button"
+                className="link full"
+                onClick={() => {
+                  setMode('forgot')
+                  clearFeedback()
+                }}
+              >
+                Lupa kata sandi?
+              </button>
+
               {role === 'student' ? (
                 <button
                   type="button"
@@ -241,6 +282,33 @@ export default function AuthPage({
                   Akun Guru diaktifkan oleh administrator sekolah.
                 </p>
               )}
+            </>
+          ) : mode === 'forgot' ? (
+            <>
+              <form onSubmit={requestPasswordReset}>
+                <Field label="Email akun">
+                  <input
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="nama@sekolah.id"
+                    required
+                  />
+                </Field>
+                <button className="primary full" disabled={busy}>
+                  {busy ? 'Mengirim...' : 'Kirim Tautan Reset Sandi'}
+                </button>
+              </form>
+              <button
+                type="button"
+                className="link full"
+                onClick={() => {
+                  setMode('login')
+                  clearFeedback()
+                }}
+              >
+                Kembali ke halaman masuk
+              </button>
             </>
           ) : (
             <>
@@ -275,24 +343,34 @@ export default function AuthPage({
                   </select>
                 </Field>
                 <Field label="Kata sandi">
-                  <input
-                    name="password"
-                    type="password"
-                    minLength={8}
-                    autoComplete="new-password"
-                    placeholder="Minimal 8 karakter"
-                    required
-                  />
+                  <div className="password">
+                    <input
+                      name="password"
+                      type={show ? 'text' : 'password'}
+                      minLength={8}
+                      autoComplete="new-password"
+                      placeholder="Minimal 8 karakter"
+                      required
+                    />
+                    <button type="button" onClick={() => setShow((prev) => !prev)}>
+                      {show ? 'Sembunyikan' : 'Lihat'}
+                    </button>
+                  </div>
                 </Field>
                 <Field label="Konfirmasi kata sandi">
-                  <input
-                    name="confirm"
-                    type="password"
-                    minLength={8}
-                    autoComplete="new-password"
-                    placeholder="Ulangi kata sandi"
-                    required
-                  />
+                  <div className="password">
+                    <input
+                      name="confirm"
+                      type={showConfirm ? 'text' : 'password'}
+                      minLength={8}
+                      autoComplete="new-password"
+                      placeholder="Ulangi kata sandi"
+                      required
+                    />
+                    <button type="button" onClick={() => setShowConfirm((prev) => !prev)}>
+                      {showConfirm ? 'Sembunyikan' : 'Lihat'}
+                    </button>
+                  </div>
                 </Field>
                 <button className="primary full" disabled={busy}>
                   {busy ? 'Memproses...' : 'Daftar akun'}

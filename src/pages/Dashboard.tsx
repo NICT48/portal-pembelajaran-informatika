@@ -711,10 +711,13 @@ export default function Dashboard({
           <h2>Aksi cepat</h2>
           <div>
             {[
+              ['Agenda', 'Agenda tenggat'],
               ['Kelas', 'Tambah kelas'],
               ['Materi PDF', 'Unggah PDF'],
               ['Tugas', 'Buat tugas'],
+              ['Kuis', 'Kelola kuis'],
               ['Pengumpulan', 'Periksa tugas'],
+              ['Rekap Nilai', 'Rekap nilai'],
               ['Storage', 'Kelola storage'],
             ].map(([p, l]) => (
               <button type="button" key={p} onClick={() => setPage(p)}>

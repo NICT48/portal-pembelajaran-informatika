@@ -31,7 +31,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
-      includeAssets: ['favicon.png', 'logo-icon.png', 'icon.svg', 'icon-192.png', 'icon-512.png'],
+      // Seluruh ikon (png/svg/ico) sudah tertangkap globPatterns agar tidak ganda di dist/sw.js
       manifest: {
         name: 'Portal Pembelajaran Informatika',
         short_name: 'Informatika',
@@ -66,6 +66,9 @@ export default defineConfig({
       workbox: {
         // Simpan permanen seluruh JS, CSS, HTML, font, ikon, dan worker PDF (.mjs)
         globPatterns: ['**/*.{js,css,html,ico,png,svg,mjs,woff2}'],
+        navigateFallbackDenylist: [
+          /^\/(sw\.js|workbox-.*\.js|registerSW\.js|manifest\.webmanifest|robots\.txt|sitemap\.xml)$/i,
+        ],
         // Pindahkan pdf.worker (~1.27 MB) ke runtimeCaching agar instalasi awal PWA ringan
         globIgnores: ['**/logo-full*.*', '**/pdf.worker*.mjs'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
