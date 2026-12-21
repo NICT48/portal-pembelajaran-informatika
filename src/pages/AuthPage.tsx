@@ -171,8 +171,8 @@ export default function AuthPage({
   return (
     <main className="auth-page">
       <section className="auth-art" aria-label="Pengantar Portal">
-        <div className="geometry" aria-hidden="true">
-          ⌘
+        <div className="geometry" aria-label="NICTH-COM">
+          <img src="/nicth-com-logo.webp" alt="Logo NICTH-COM" className="geometry-logo" />
         </div>
         <div>
           <p className="auth-hero-title">
