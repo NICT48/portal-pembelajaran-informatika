@@ -66,8 +66,16 @@ export default function MyGradesPage({
     return m
   }, [quizzes])
 
+  const visibleAssignments = useMemo(
+    () =>
+      assignments.filter(
+        (a) => a.status === 'active' || !a.status || mySubsMap.has(a.id)
+      ),
+    [assignments, mySubsMap]
+  )
+
   const taskStats = useMemo(() => {
-    const submittedCount = mySubsMap.size
+    const submittedCount = visibleAssignments.filter((a) => mySubsMap.has(a.id)).length
     const gradedScores = Array.from(mySubsMap.values())
       .filter((s) => typeof s.score === 'number')
       .map((s) => Number(s.score))
@@ -76,7 +84,7 @@ export default function MyGradesPage({
         ? gradedScores.reduce((a, b) => a + b, 0) / gradedScores.length
         : null
     return { submittedCount, gradedCount: gradedScores.length, avg }
-  }, [mySubsMap])
+  }, [mySubsMap, visibleAssignments])
 
   const quizAvg = useMemo(() => {
     if (myAttempts.length === 0) return null
@@ -93,13 +101,13 @@ export default function MyGradesPage({
     <>
       <PageHead
         title="Nilai Saya"
-        text="Ringkasan progres pengumpulan tugas, skor kuis, dan rata-rata nilai Anda."
+        text="Ringkasan progres pengumpulan tugas, skor kuis, dan nilai akhir gabungan (rata-rata 50% tugas & 50% kuis bila keduanya tersedia)."
       />
 
       <div className="stat-grid">
         <div className="stat">
           <b>
-            {taskStats.submittedCount} / {assignments.length}
+            {taskStats.submittedCount} / {visibleAssignments.length}
           </b>
           <span>Tugas Dikumpulkan</span>
         </div>
@@ -130,7 +138,7 @@ export default function MyGradesPage({
       />
 
       <h3 style={{ margin: '20px 0 10px', fontSize: '15px' }}>Daftar Tugas</h3>
-      {assignments.length === 0 ? (
+      {visibleAssignments.length === 0 ? (
         <Empty text="Belum ada tugas untuk kelas Anda." />
       ) : (
         <div className="table-wrap" style={{ marginBottom: '20px' }}>
@@ -144,7 +152,7 @@ export default function MyGradesPage({
               </tr>
             </thead>
             <tbody>
-              {assignments.map((a) => {
+              {visibleAssignments.map((a) => {
                 const sub = mySubsMap.get(a.id)
                 const hasScore = sub && typeof sub.score === 'number'
                 return (
