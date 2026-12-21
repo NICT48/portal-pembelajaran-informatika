@@ -2,6 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Assignment, ClassRoom, Profile, Submission } from '../lib/types'
 import { listQuizAttempts, listQuizzes, type Quiz, type QuizAttempt } from '../lib/quizzes'
 import { downloadCsvFile } from '../lib/format'
+import {
+  computeWeightedFinalScore,
+  loadGradeWeights,
+  normalizeGradeWeights,
+  saveGradeWeights,
+  type GradeWeights,
+} from '../lib/gradeWeights'
 import { Empty, PageHead } from '../components/UI'
 
 type SummaryRow = {
@@ -33,6 +40,7 @@ export default function GradesSummaryPage({
   const [classFilter, setClassFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [kkm, setKkm] = useState<number>(75)
+  const [weights, setWeights] = useState<GradeWeights>(() => loadGradeWeights())
   const [sortKey, setSortKey] = useState<SortKey>('name')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
   const [search, setSearch] = useState('')
@@ -78,6 +86,20 @@ export default function GradesSummaryPage({
     return sortDir === 'asc' ? ' ▲' : ' ▼'
   }
 
+  function updateTaskWeight(nextTask: number) {
+    setWeights(saveGradeWeights(normalizeGradeWeights(nextTask)))
+  }
+
+  const activeAssignments = useMemo(
+    () => assignments.filter((a) => a.status === 'active' || !a.status),
+    [assignments]
+  )
+
+  const activeAssignmentIds = useMemo(
+    () => new Set(activeAssignments.map((a) => a.id)),
+    [activeAssignments]
+  )
+
   const classMap = useMemo(() => {
     const m = new Map<string, string>()
     for (const c of classes) m.set(c.id, c.name)
@@ -97,7 +119,9 @@ export default function GradesSummaryPage({
         return true
       })
       .map((student) => {
-        const studentSubs = submissions.filter((sub) => sub.student_id === student.id)
+        const studentSubs = submissions.filter(
+          (sub) => sub.student_id === student.id && activeAssignmentIds.has(sub.assignment_id)
+        )
         const gradedSubs = studentSubs.filter((sub) => typeof sub.score === 'number')
         const taskAvg =
           gradedSubs.length > 0
@@ -111,9 +135,7 @@ export default function GradesSummaryPage({
               studentAttempts.length
             : null
 
-        const parts = [taskAvg, quizAvg].filter((v): v is number => v !== null)
-        const finalScore =
-          parts.length > 0 ? parts.reduce((sum, v) => sum + v, 0) / parts.length : null
+        const finalScore = computeWeightedFinalScore(taskAvg, quizAvg, weights)
 
         return {
           student,
@@ -126,7 +148,7 @@ export default function GradesSummaryPage({
           finalScore,
         }
       })
-  }, [students, submissions, attempts, classFilter, search, classMap])
+  }, [students, submissions, attempts, classFilter, search, classMap, activeAssignmentIds, weights])
 
   const rows = useMemo(() => {
     const filtered = baseRows.filter((r) => {
@@ -213,7 +235,7 @@ export default function GradesSummaryPage({
       'Rata-rata Tugas',
       'Kuis Dikerjakan',
       'Rata-rata Kuis',
-      'Nilai Akhir Gabungan',
+      `Nilai Akhir (${weights.task}% Tugas / ${weights.quiz}% Kuis)`,
       `Status (KKM ${kkm})`,
     ]
     const csvRows = rows.map((r, idx) => [
@@ -251,8 +273,8 @@ export default function GradesSummaryPage({
       <div className="print-only-header">
         <h1>Rekap Nilai Terpadu — {activeClassName}</h1>
         <p>
-          Dicetak pada {printDate} · KKM {kkm} · Total {rows.length} santri · {assignments.length}{' '}
-          tugas · {quizzes.length} kuis
+          Dicetak pada {printDate} · KKM {kkm} · Bobot {weights.task}% Tugas / {weights.quiz}% Kuis · Total {rows.length} santri · {activeAssignments.length}{' '}
+          tugas aktif · {quizzes.length} kuis
         </p>
       </div>
 
@@ -334,6 +356,31 @@ export default function GradesSummaryPage({
             onChange={(e) => setKkm(Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
           />
         </label>
+        <label
+          className="kkm-input-wrap"
+          title={`Bobot Nilai Akhir: ${weights.task}% Tugas + ${weights.quiz}% Kuis (tersimpan otomatis di perangkat ini)`}
+        >
+          <span>Tugas %</span>
+          <input
+            type="number"
+            min={0}
+            max={100}
+            step={5}
+            value={weights.task}
+            onChange={(e) => updateTaskWeight(Number(e.target.value))}
+          />
+        </label>
+        <span
+          style={{
+            fontSize: '12px',
+            color: 'var(--text-muted)',
+            alignSelf: 'center',
+            whiteSpace: 'nowrap',
+          }}
+          title="Otomatis menyesuaikan 100% dikurangi bobot Tugas"
+        >
+          Kuis {weights.quiz}%
+        </span>
       </div>
 
       {error && <p className="notice error">{error}</p>}
@@ -392,7 +439,7 @@ export default function GradesSummaryPage({
                 </th>
                 <th>
                   <button type="button" className="sort-th-btn" onClick={() => handleSort('final')}>
-                    Nilai Akhir{sortIndicator('final')}
+                    Nilai Akhir ({weights.task}/{weights.quiz}){sortIndicator('final')}
                   </button>
                 </th>
               </tr>

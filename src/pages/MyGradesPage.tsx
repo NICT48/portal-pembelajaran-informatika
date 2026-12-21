@@ -4,6 +4,7 @@ import type { ReadingProgress } from '../lib/readingProgress'
 import StudentBadgesCard from '../components/StudentBadgesCard'
 import { listQuizAttempts, listQuizzes, type Quiz, type QuizAttempt } from '../lib/quizzes'
 import { date } from '../lib/format'
+import { computeWeightedFinalScore, loadGradeWeights } from '../lib/gradeWeights'
 import { Empty, PageHead } from '../components/UI'
 
 export default function MyGradesPage({
@@ -47,6 +48,13 @@ export default function MyGradesPage({
     }
   }, [])
 
+  const weights = useMemo(() => loadGradeWeights(), [])
+
+  const visibleAssignments = useMemo(
+    () => assignments.filter((a) => a.status === 'active' || !a.status),
+    [assignments]
+  )
+
   const mySubsMap = useMemo(() => {
     const m = new Map<string, Submission>()
     for (const s of submissions) {
@@ -66,17 +74,12 @@ export default function MyGradesPage({
     return m
   }, [quizzes])
 
-  const visibleAssignments = useMemo(
-    () =>
-      assignments.filter(
-        (a) => a.status === 'active' || !a.status || mySubsMap.has(a.id)
-      ),
-    [assignments, mySubsMap]
-  )
-
   const taskStats = useMemo(() => {
-    const submittedCount = visibleAssignments.filter((a) => mySubsMap.has(a.id)).length
-    const gradedScores = Array.from(mySubsMap.values())
+    const activeSubs = visibleAssignments
+      .map((a) => mySubsMap.get(a.id))
+      .filter((s): s is Submission => Boolean(s))
+    const submittedCount = activeSubs.length
+    const gradedScores = activeSubs
       .filter((s) => typeof s.score === 'number')
       .map((s) => Number(s.score))
     const avg =
@@ -91,17 +94,16 @@ export default function MyGradesPage({
     return myAttempts.reduce((sum, a) => sum + Number(a.score || 0), 0) / myAttempts.length
   }, [myAttempts])
 
-  const finalScore = useMemo(() => {
-    const parts = [taskStats.avg, quizAvg].filter((v): v is number => v !== null)
-    if (parts.length === 0) return null
-    return parts.reduce((a, b) => a + b, 0) / parts.length
-  }, [taskStats.avg, quizAvg])
+  const finalScore = useMemo(
+    () => computeWeightedFinalScore(taskStats.avg, quizAvg, weights),
+    [taskStats.avg, quizAvg, weights]
+  )
 
   return (
     <>
       <PageHead
         title="Nilai Saya"
-        text="Ringkasan progres pengumpulan tugas, skor kuis, dan nilai akhir gabungan (rata-rata 50% tugas & 50% kuis bila keduanya tersedia)."
+        text="Ringkasan progres pengumpulan tugas, skor kuis, dan rata-rata nilai Anda."
       />
 
       <div className="stat-grid">
@@ -121,7 +123,7 @@ export default function MyGradesPage({
         </div>
         <div className="stat">
           <b>{finalScore !== null ? finalScore.toFixed(1) : '-'}</b>
-          <span>Nilai Akhir Gabungan</span>
+          <span>Nilai Akhir ({weights.task}% Tugas / {weights.quiz}% Kuis)</span>
         </div>
       </div>
 
@@ -131,7 +133,7 @@ export default function MyGradesPage({
         studentId={profile.id}
         materials={materials}
         readingProgress={readingProgress}
-        assignments={assignments}
+        assignments={visibleAssignments}
         submissions={submissions}
         quizzes={quizzes}
         attempts={attempts}

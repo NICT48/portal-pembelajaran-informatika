@@ -274,7 +274,7 @@ function PortalApp() {
     badges.Materi = materials.filter((m) => !completedIds.has(m.id)).length
 
     const submittedIds = new Set(submissions.map((sub) => sub.assignment_id))
-    badges['Tugas Saya'] = assignments.filter((a) => !submittedIds.has(a.id)).length
+    badges['Tugas Saya'] = assignments.filter((a) => (a.status === 'active' || !a.status) && !submittedIds.has(a.id)).length
     return badges
   }, [profile, students, submissions, materials, readingProgress, assignments])
 

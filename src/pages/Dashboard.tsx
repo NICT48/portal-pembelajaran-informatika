@@ -11,7 +11,7 @@ import {
   type ClassLeaderboardRow,
 } from '../lib/announcements'
 import { listQuizAttempts, listQuizzes, type Quiz, type QuizAttempt } from '../lib/quizzes'
-import { date } from '../lib/format'
+import { date, toTimestamp } from '../lib/format'
 import { Field, Modal } from '../components/UI'
 import { ConfirmDialog } from '../components/Toast'
 import { useToast } from '../components/toastContext'
@@ -171,7 +171,7 @@ export default function Dashboard({
 
   const pending = submissions.filter((s) => s.status !== 'graded').length
   const unsubmitted = assignments.filter(
-    (a) => !submissions.some((s) => s.assignment_id === a.id)
+    (a) => (a.status === 'active' || !a.status) && !submissions.some((s) => s.assignment_id === a.id)
   ).length
 
   // Antrean Prioritas Guru: 3 pengumpulan santri terbaru yang belum dinilai
@@ -179,8 +179,10 @@ export default function Dashboard({
     if (!teacher) return []
     return submissions
       .filter((s) => s.status !== 'graded')
-      .sort((a, b) => new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime())
+      .map((s) => ({ sub: s, ts: toTimestamp(s.submitted_at) }))
+      .sort((a, b) => b.ts - a.ts)
       .slice(0, 3)
+      .map((entry) => entry.sub)
   }, [teacher, submissions])
 
   // Ringkasan progres baca materi per kelas untuk Guru (dari view material_reading_summary)
@@ -249,7 +251,7 @@ export default function Dashboard({
         kind: 'assignment' as const,
         title: a.title,
         dueAt: a.due_at || null,
-        dueMs: a.due_at ? new Date(a.due_at).getTime() : null,
+        dueMs: a.due_at ? toTimestamp(a.due_at) || null : null,
         subtitle: a.description
           ? a.description.length > 90
             ? `${a.description.slice(0, 90)}...`
@@ -264,7 +266,7 @@ export default function Dashboard({
         kind: 'quiz' as const,
         title: q.title,
         dueAt: q.due_at || null,
-        dueMs: q.due_at ? new Date(q.due_at).getTime() : null,
+        dueMs: q.due_at ? toTimestamp(q.due_at) || null : null,
         subtitle: `${q.duration_minutes} menit · KKM ${q.passing_score} · Belum dikerjakan`,
       }))
 
@@ -317,7 +319,7 @@ export default function Dashboard({
       const dueStr = s.assignments?.due_at
       const isLate =
         s.is_late === true ||
-        (dueStr ? new Date(s.submitted_at).getTime() > new Date(dueStr).getTime() : false)
+        (dueStr ? toTimestamp(s.submitted_at) > toTimestamp(dueStr) : false)
       if (isLate) lateCount += 1
       else onTimeCount += 1
 

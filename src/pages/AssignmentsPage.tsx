@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Assignment, ClassRoom, Profile, Submission, SubmissionMode } from '../lib/types'
 import { createAssignment, deleteAssignment, signedUrl, submitWork } from '../lib/api'
 import { supabase } from '../lib/supabase'
-import { date, isSafeHttpUrl } from '../lib/format'
+import { date, isSafeHttpUrl, toTimestamp } from '../lib/format'
 import { Empty, Field, Modal, PageHead } from '../components/UI'
 import { ConfirmDialog } from '../components/Toast'
 import { useToast } from '../components/toastContext'
@@ -232,7 +232,7 @@ export default function AssignmentsPage({
 
     try {
       const nowMs = Date.now()
-      const isLate = selected.due_at ? nowMs > new Date(selected.due_at).getTime() : false
+      const isLate = selected.due_at ? nowMs > toTimestamp(selected.due_at) : false
 
       if (isLate && selected.allow_late === false) {
         throw new Error('Maaf, tenggat pengumpulan tugas ini sudah ditutup oleh Guru.')
@@ -355,12 +355,12 @@ export default function AssignmentsPage({
         <div className="list">
           {assignments.map((a) => {
             const own = submissions.find((s) => s.assignment_id === a.id)
-            const isPastDue = a.due_at ? nowMs > new Date(a.due_at).getTime() : false
+            const isPastDue = a.due_at ? nowMs > toTimestamp(a.due_at) : false
             const isLocked = isPastDue && a.allow_late === false
             const ownLate =
               own &&
               (own.is_late === true ||
-                (a.due_at ? new Date(own.submitted_at).getTime() > new Date(a.due_at).getTime() : false))
+                (a.due_at ? toTimestamp(own.submitted_at) > toTimestamp(a.due_at) : false))
 
             return (
               <article className="list-item" key={a.id}>

@@ -1,7 +1,7 @@
 import type { ClassRoom } from './types'
 
 export function fmt(n: number | null | undefined): string {
-  return n == null ? '-' : new Intl.NumberFormat('id-ID').format(n)
+  return n === null || n === undefined ? '-' : new Intl.NumberFormat('id-ID').format(n)
 }
 
 export function date(v: string): string {
@@ -27,7 +27,7 @@ export function formatDateTime(iso: string | null | undefined): string {
 }
 
 export function escapeCsvCell(value: string | number | null | undefined): string {
-  const str = value == null ? '' : String(value)
+  const str = value === null || value === undefined ? '' : String(value)
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`
   }
@@ -77,3 +77,13 @@ export function sortClassesByGrade(list: ClassRoom[]): ClassRoom[] {
   })
 }
 
+
+/**
+ * Mengubah string tanggal ISO menjadi timestamp (milidetik) dengan aman.
+ * Mengembalikan 0 bila nilai kosong atau tidak valid agar aman dipakai pada sort/perbandingan.
+ */
+export function toTimestamp(iso: string | null | undefined): number {
+  if (!iso) return 0
+  const ms = Date.parse(iso)
+  return Number.isFinite(ms) ? ms : 0
+}

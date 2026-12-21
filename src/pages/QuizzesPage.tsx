@@ -18,7 +18,7 @@ import {
   type QuizQuestion,
   type StudentQuizQuestion,
 } from '../lib/quizzes'
-import { date } from '../lib/format'
+import { date, toTimestamp } from '../lib/format'
 import { Empty, Field, Modal, PageHead } from '../components/UI'
 import { ConfirmDialog } from '../components/Toast'
 import { useToast } from '../components/toastContext'
@@ -412,7 +412,7 @@ export default function QuizzesPage({
   }
 
   function handleStartQuiz(q: Quiz) {
-    if (q.due_at && Date.now() > new Date(q.due_at).getTime()) {
+    if (q.due_at && Date.now() > toTimestamp(q.due_at)) {
       toastError('Maaf, batas waktu pengerjaan kuis ini sudah berakhir.')
       return
     }
@@ -472,7 +472,7 @@ export default function QuizzesPage({
       setReviewData({ quiz: q, attempt, questions: qs })
     } catch (err) {
       // Tetap buka modal skor meskipun pembahasan masih dikunci sebelum tenggat due_at
-      const isLockedBeforeDue = Boolean(q.due_at && Date.now() <= new Date(q.due_at).getTime())
+      const isLockedBeforeDue = Boolean(q.due_at && Date.now() <= toTimestamp(q.due_at))
       if (isLockedBeforeDue) {
         setReviewData({ quiz: q, attempt, questions: [] })
       } else {
@@ -768,7 +768,7 @@ export default function QuizzesPage({
                 const quizAttemptsCount = isTeacher
                   ? attempts.filter((a) => a.quiz_id === q.id).length
                   : 0
-                const isExpired = q.due_at ? Date.now() > new Date(q.due_at).getTime() : false
+                const isExpired = q.due_at ? Date.now() > toTimestamp(q.due_at) : false
 
                 return (
                   <article className="list-item" key={q.id}>

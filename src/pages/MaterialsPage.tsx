@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ClassRoom, Material, Profile } from '../lib/types'
 import { createMaterial, deleteMaterial, signedUrl, updateMaterial } from '../lib/api'
-import { downloadCsvFile, fmt, formatDateTime } from '../lib/format'
+import { downloadCsvFile, fmt, formatDateTime, toTimestamp } from '../lib/format'
 import { Empty, Field, Modal, PageHead } from '../components/UI'
 import { ConfirmDialog } from '../components/Toast'
 import { useToast } from '../components/toastContext'
@@ -194,11 +194,14 @@ export default function MaterialsPage({
 
     const groups: ChapterGroup[] = []
     for (const [name, items] of map.entries()) {
-      const sortedItems = [...items].sort((a, b) => {
-        const titleDiff = collator.compare(a.title || '', b.title || '')
-        if (titleDiff !== 0) return titleDiff
-        return new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-      })
+      const sortedItems = items
+        .map((item) => ({ item, createdMs: toTimestamp(item.created_at) }))
+        .sort((a, b) => {
+          const titleDiff = collator.compare(a.item.title || '', b.item.title || '')
+          if (titleDiff !== 0) return titleDiff
+          return a.createdMs - b.createdMs
+        })
+        .map((entry) => entry.item)
 
       const classMap = new Map<string, string>()
       for (const item of sortedItems) {
@@ -679,7 +682,7 @@ export default function MaterialsPage({
       for (const m of group.items) {
         const rp = readingProgressMap.get(m.id)
         if (rp && rp.status === 'reading' && rp.current_page > 0) {
-          const ts = rp.last_read_at ? new Date(rp.last_read_at).getTime() : 1
+          const ts = toTimestamp(rp.last_read_at) || 1
           if (ts >= latestTs) {
             latestTs = ts
             latestResume = {
