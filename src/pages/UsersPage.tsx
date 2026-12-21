@@ -307,24 +307,24 @@ export default function UsersPage({
             .map((row) => (row as { file_path?: string | null }).file_path?.trim() || '')
             .filter((p) => p.length > 0)
 
-          // 2. Hapus berkas dari Storage per batch maks 100 item
-          //    (dibungkus try/catch agar tetap lanjut bila berkas sudah terhapus manual)
+          // 2. Hapus akun santri di DB terlebih dahulu (cascade menghapus submissions & progres baca)
+          //    sehingga bila RPC gagal, berkas tugas di Storage tidak terlanjur hilang.
+          const { error } = await supabase.rpc('teacher_delete_student', {
+            p_student_id: s.id,
+          })
+          if (error) throw error
+
+          // 3. Setelah akun berhasil dihapus dari DB, bersihkan berkas fisik di Storage per batch maks 100
           if (filePaths.length > 0) {
             for (let i = 0; i < filePaths.length; i += 100) {
               const batch = filePaths.slice(i, i + 100)
               try {
                 await supabase.storage.from('submissions').remove(batch)
               } catch {
-                // Abaikan error Storage agar penghapusan akun tidak tersangkut
+                // Abaikan error Storage bila berkas sudah pernah dihapus manual
               }
             }
           }
-
-          // 3. Hapus akun santri (cascade menghapus submissions & progres baca di DB)
-          const { error } = await supabase.rpc('teacher_delete_student', {
-            p_student_id: s.id,
-          })
-          if (error) throw error
 
           setSelectedIds((prev) => prev.filter((id) => id !== s.id))
           toastSuccess(

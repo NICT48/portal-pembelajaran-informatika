@@ -75,16 +75,18 @@ export default function StudentBadgesCard({
     const tasksSubmitted = assignments.filter((a) => submittedIds.has(a.id)).length
     const allTasksEarned = assignments.length > 0 && tasksSubmitted === assignments.length
 
-    // Lencana Lulus Semua Kuis (minimal 1 kuis selesai & semua attempt >= KKM)
+    // Lencana Lulus Semua Kuis (seluruh kuis kelas sudah dikerjakan & skor terbaik >= KKM)
     const myAttempts = attempts.filter((a) => a.student_id === studentId)
-    const quizMap = new Map(quizzes.map((q) => [q.id, q]))
-    const allQuizPass =
-      myAttempts.length > 0 &&
-      myAttempts.every((a) => {
-        const q = quizMap.get(a.quiz_id)
-        const kkm = q ? q.passing_score : 75
-        return a.score >= kkm
-      })
+    const bestScoreByQuiz = new Map<string, number>()
+    for (const a of myAttempts) {
+      const prev = bestScoreByQuiz.get(a.quiz_id)
+      if (prev === undefined || a.score > prev) bestScoreByQuiz.set(a.quiz_id, a.score)
+    }
+    const passedQuizCount = quizzes.filter((q) => {
+      const best = bestScoreByQuiz.get(q.id)
+      return best !== undefined && best >= q.passing_score
+    }).length
+    const allQuizPass = quizzes.length > 0 && passedQuizCount === quizzes.length
 
     return [
       {
@@ -92,11 +94,11 @@ export default function StudentBadgesCard({
         icon: allQuizPass ? '🏆' : '🎯',
         title: 'Lulus Semua Kuis',
         desc:
-          myAttempts.length === 0
-            ? 'Kerjakan kuis dan capai KKM'
+          quizzes.length === 0
+            ? 'Belum ada kuis aktif'
             : allQuizPass
-              ? `${myAttempts.length} kuis di atas KKM`
-              : 'Tingkatkan skor agar semua di atas KKM',
+              ? `${passedQuizCount}/${quizzes.length} kuis di atas KKM`
+              : `${passedQuizCount}/${quizzes.length} kuis lulus KKM`,
         earned: allQuizPass,
       },
       {

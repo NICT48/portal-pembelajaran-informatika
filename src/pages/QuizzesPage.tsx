@@ -483,6 +483,17 @@ export default function QuizzesPage({
     }
   }
 
+  const shuffledOptionsByQ = useMemo(() => {
+    const map: Record<string, { opt: string; originalIndex: number }[]> = {}
+    for (const item of activeQuestions) {
+      map[item.id] = seededShuffle(
+        item.options.map((opt, originalIndex) => ({ opt, originalIndex })),
+        `${profile.id}:${item.id}`
+      )
+    }
+    return map
+  }, [activeQuestions, profile.id])
+
   const answeredCount = activeQuestions.filter(
     (q) => typeof studentAnswers[q.id] === 'number'
   ).length
@@ -512,7 +523,7 @@ export default function QuizzesPage({
                   setConfirmState({
                     title: 'Keluar dari Mode Fokus Ujian?',
                     message:
-                      'Jawaban yang belum dikirim akan hilang jika Anda keluar dari halaman ujian sekarang.',
+                      'Draf jawaban yang sudah Anda pilih tetap tersimpan otomatis di perangkat ini dan akan dipulihkan saat kuis dibuka kembali. Tetap keluar dari Mode Fokus?',
                     confirmText: 'Tetap Keluar',
                     danger: true,
                     onConfirm: () => {
@@ -654,10 +665,7 @@ export default function QuizzesPage({
                         {q.question_text}
                       </p>
                       <div className="quiz-options-grid">
-                        {seededShuffle(
-                          q.options.map((opt, originalIndex) => ({ opt, originalIndex })),
-                          `${profile.id}:${q.id}`
-                        ).map(({ opt, originalIndex }, displayIdx) => {
+                        {(shuffledOptionsByQ[q.id] || q.options.map((opt, originalIndex) => ({ opt, originalIndex }))).map(({ opt, originalIndex }, displayIdx) => {
                           const checked = studentAnswers[q.id] === originalIndex
                           return (
                             <label

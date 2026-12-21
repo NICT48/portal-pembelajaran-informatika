@@ -270,13 +270,20 @@ export default function Dashboard({
 
     return [...taskItems, ...quizItems]
       .sort((a, b) => {
+        const rank = (ms: number | null) => {
+          if (ms === null) return 1
+          return ms >= nowTs ? 0 : 2
+        }
+        const ra = rank(a.dueMs)
+        const rb = rank(b.dueMs)
+        if (ra !== rb) return ra - rb
         if (a.dueMs === null && b.dueMs === null) return a.title.localeCompare(b.title, 'id')
-        if (a.dueMs === null) return 1
-        if (b.dueMs === null) return -1
-        return a.dueMs - b.dueMs
+        if (a.dueMs === null || b.dueMs === null) return 0
+        // Item mendatang diurutkan dari yang paling dekat; item terlewat dari yang terbaru
+        return ra === 0 ? a.dueMs - b.dueMs : b.dueMs - a.dueMs
       })
       .slice(0, 3)
-  }, [teacher, assignments, submissions, quizzes, quizAttempts, profile.id])
+  }, [teacher, assignments, submissions, quizzes, quizAttempts, profile.id, nowTs])
 
   const stats = teacher
     ? [

@@ -33,6 +33,12 @@ export default function AgendaPage({
   const [attempts, setAttempts] = useState<QuizAttempt[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [now, setNow] = useState<number>(() => Date.now())
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -65,7 +71,8 @@ export default function AgendaPage({
       attempts.filter((a) => a.student_id === profile.id).map((a) => a.quiz_id)
     )
 
-    const taskItems: AgendaItem[] = assignments.map((a) => ({
+    const activeAssignments = assignments.filter((a) => a.status === 'active' || !a.status)
+    const taskItems: AgendaItem[] = activeAssignments.map((a) => ({
       id: `task-${a.id}`,
       kind: 'assignment',
       title: a.title,
@@ -99,7 +106,6 @@ export default function AgendaPage({
       })
   }, [assignments, quizzes, submissions, attempts, profile.id, isTeacher, filter])
 
-  const now = Date.now()
   const weekMs = 7 * 24 * 60 * 60 * 1000
 
   const groups = useMemo(() => {
@@ -143,14 +149,14 @@ export default function AgendaPage({
           className={filter === 'all' ? 'active' : ''}
           onClick={() => setFilter('all')}
         >
-          Semua ({assignments.length + quizzes.length})
+          Semua ({assignments.filter((a) => a.status === 'active' || !a.status).length + quizzes.length})
         </button>
         <button
           type="button"
           className={filter === 'assignment' ? 'active' : ''}
           onClick={() => setFilter('assignment')}
         >
-          Tugas ({assignments.length})
+          Tugas ({assignments.filter((a) => a.status === 'active' || !a.status).length})
         </button>
         <button
           type="button"

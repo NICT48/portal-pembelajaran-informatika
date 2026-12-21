@@ -78,7 +78,7 @@ export function QuizResultsModal({
       let correct = 0
       let wrong = 0
       for (const a of attempts) {
-        if (a.answers[q.id] === q.correct_index) {
+        if (a.answers?.[q.id] === q.correct_index) {
           correct += 1
         } else {
           wrong += 1

@@ -109,9 +109,10 @@ begin
     if position('..' in v_file_path) > 0 then
       raise exception 'Path berkas tidak valid.';
     end if;
-    -- Cegah referensi silang ke path milik pengguna lain
-    if position(auth.uid()::text in v_file_path) = 0 then
-      raise exception 'Path berkas tidak sesuai dengan akun Anda.';
+    -- Validasi ketat struktur path unggahan: <assignment_id>/<auth.uid()>/<filename>
+    if split_part(v_file_path, '/', 1) <> p_assignment_id::text
+       or split_part(v_file_path, '/', 2) <> auth.uid()::text then
+      raise exception 'Path berkas tidak sesuai dengan tugas atau akun Anda.';
     end if;
     if coalesce(p_file_size, 0) < 0 or coalesce(p_file_size, 0) > 2097152 then
       raise exception 'Ukuran berkas maksimal 2 MB.';
