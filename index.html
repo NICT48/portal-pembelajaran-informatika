@@ -188,10 +188,8 @@
     </noscript>
   </head>
   <body>
-    <div id="root"></div>
-
-    <!-- Fallback Semantik untuk Crawler Non-JavaScript -->
-    <noscript>
+        <!-- Shell Statis Semantik untuk Bing Site Scan / Crawler Non-JS (otomatis digantikan React saat dimuat) -->
+    <div id="root">
       <main style="max-width: 780px; margin: 40px auto; font-family: sans-serif; padding: 0 20px; line-height: 1.6;">
         <h1>Portal Pembelajaran Informatika</h1>
         <p>Portal pembelajaran Informatika Kurikulum Merdeka untuk Guru dan Santri kelas VII–XII: modul PDF terkelompok per bab, tugas kelas, kuis mode fokus, dan lencana pencapaian.</p>
@@ -220,6 +218,12 @@
           <p>Dikembangkan oleh Andi Nuzul Maruf, S.Pd. — NICTH-COM (Kabupaten Wajo, Sulawesi Selatan, Indonesia).</p>
         </footer>
       </main>
+    </div>
+
+    <noscript>
+      <p style="text-align: center; font-family: sans-serif; color: #435650; padding: 0 20px;">
+        Aktifkan JavaScript di browser Anda untuk menggunakan fitur interaktif Portal Pembelajaran Informatika.
+      </p>
     </noscript>
 
     <script type="module" src="/src/main.tsx"></script>
