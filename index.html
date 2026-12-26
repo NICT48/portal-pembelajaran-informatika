@@ -4,65 +4,168 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <!-- SEO Utama untuk Google Search -->
-    <title>Informatika Learning Portal — Belajar, Berlatih &amp; Berkembang</title>
+    <!-- SEO & AEO Utama -->
+    <title>Portal Pembelajaran Informatika — Kurikulum Merdeka | NICTH-COM</title>
+    <meta name="description" content="Portal pembelajaran Informatika Kurikulum Merdeka untuk Guru dan Santri kelas VII–XII: modul PDF terkelompok per bab, tugas kelas, kuis mode fokus, dan lencana pencapaian." />
+    <meta name="author" content="Andi Nuzul Maruf, S.Pd. — NICTH-COM" />
     <meta
-      name="description"
-      content="Informatika Learning Portal adalah platform pembelajaran digital mata pelajaran Informatika & Koding. Akses materi modul PDF, tugas interaktif, dan kuis evaluasi online untuk guru dan siswa."
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
     />
-    <meta
-      name="keywords"
-      content="Informatika Learning Portal, Portal Pembelajaran Informatika, Belajar Informatika, Materi Informatika PDF, Kuis Informatika Online, Koding dan Kecerdasan Artifisial, Kurikulum Merdeka"
-    />
-    <meta name="author" content="NICTH-COM — Informatika Learning Portal" />
-    <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="theme-color" content="#059669" />
     <link rel="canonical" href="https://portal-pembelajaran-informatika.pages.dev/" />
 
-    <!-- Open Graph (Pratinjau Tautan di Google, WhatsApp & Media Sosial) -->
+    <!-- Geo Metadata -->
+    <meta name="geo.region" content="ID-SN" />
+    <meta name="geo.placename" content="Kabupaten Wajo, Sulawesi Selatan" />
+
+    <!-- Open Graph (Pratinjau WhatsApp, Telegram, Facebook & Media Sosial) -->
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="id_ID" />
-    <meta property="og:site_name" content="Informatika Learning Portal" />
+    <meta property="og:site_name" content="Portal Pembelajaran Informatika" />
     <meta property="og:url" content="https://portal-pembelajaran-informatika.pages.dev/" />
-    <meta
-      property="og:title"
-      content="Informatika Learning Portal — Belajar, Berlatih &amp; Berkembang"
-    />
-    <meta
-      property="og:description"
-      content="Platform pembelajaran digital interaktif mata pelajaran Informatika: modul PDF terstruktur, tugas kelas, dan kuis evaluasi otomatis."
-    />
+    <meta property="og:title" content="Portal Pembelajaran Informatika — Kurikulum Merdeka | NICTH-COM" />
+    <meta property="og:description" content="Portal pembelajaran Informatika Kurikulum Merdeka untuk Guru dan Santri kelas VII–XII: modul PDF terkelompok per bab, tugas kelas, kuis mode fokus, dan lencana pencapaian." />
     <meta property="og:image" content="https://portal-pembelajaran-informatika.pages.dev/og-image.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Pratinjau Portal Pembelajaran Informatika oleh NICTH-COM" />
 
     <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta
-      name="twitter:title"
-      content="Informatika Learning Portal — Belajar, Berlatih &amp; Berkembang"
-    />
-    <meta
-      name="twitter:description"
-      content="Platform pembelajaran digital mata pelajaran Informatika untuk akses materi PDF, tugas, dan kuis interaktif."
-    />
+    <meta name="twitter:title" content="Portal Pembelajaran Informatika — Kurikulum Merdeka | NICTH-COM" />
+    <meta name="twitter:description" content="Portal pembelajaran Informatika Kurikulum Merdeka untuk Guru dan Santri kelas VII–XII: modul PDF terkelompok per bab, tugas kelas, kuis mode fokus, dan lencana pencapaian." />
     <meta name="twitter:image" content="https://portal-pembelajaran-informatika.pages.dev/og-image.jpg" />
 
-    <!-- Favicon Logo Resmi Portal -->
+    <!-- Favicon & Ikon PWA -->
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/logo-icon.png" />
 
-    <!-- Data Terstruktur Schema.org (JSON-LD) agar dikenali Google sebagai Situs Edukasi -->
+    <!-- Data Terstruktur Schema.org (JSON-LD) untuk SEO & AEO -->
     <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "WebSite",
-        "name": "Informatika Learning Portal",
-        "alternateName": "Portal Pembelajaran Informatika",
-        "url": "https://portal-pembelajaran-informatika.pages.dev/",
-        "description": "Platform pembelajaran digital mata pelajaran Informatika untuk mengakses modul materi PDF, tugas kelas, dan kuis interaktif.",
-        "inLanguage": "id-ID"
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://portal-pembelajaran-informatika.pages.dev/#organization",
+      "name": "NICTH-COM",
+      "url": "https://portal-pembelajaran-informatika.pages.dev/",
+      "founder": {
+        "@type": "Person",
+        "name": "Andi Nuzul Maruf, S.Pd.",
+        "jobTitle": "Pendidik & Pengembang Aplikasi",
+        "affiliation": {
+          "@id": "https://portal-pembelajaran-informatika.pages.dev/#organization"
+        }
+      },
+      "address": {
+        "@type": "PostalAddress",
+        "addressLocality": "Kabupaten Wajo",
+        "addressRegion": "Sulawesi Selatan",
+        "addressCountry": "ID"
+      },
+      "areaServed": "ID"
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://portal-pembelajaran-informatika.pages.dev/#website",
+      "name": "Portal Pembelajaran Informatika",
+      "alternateName": "Informatika Learning Portal",
+      "url": "https://portal-pembelajaran-informatika.pages.dev/",
+      "description": "Portal pembelajaran Informatika Kurikulum Merdeka untuk Guru dan Santri kelas VII–XII: modul PDF terkelompok per bab, tugas kelas, kuis mode fokus, dan lencana pencapaian.",
+      "inLanguage": "id-ID",
+      "publisher": {
+        "@id": "https://portal-pembelajaran-informatika.pages.dev/#organization"
       }
+    },
+    {
+      "@type": "WebApplication",
+      "@id": "https://portal-pembelajaran-informatika.pages.dev/#webapp",
+      "name": "Portal Pembelajaran Informatika",
+      "url": "https://portal-pembelajaran-informatika.pages.dev/",
+      "description": "Portal pembelajaran Informatika Kurikulum Merdeka untuk Guru dan Santri kelas VII–XII: modul PDF terkelompok per bab, tugas kelas, kuis mode fokus, dan lencana pencapaian.",
+      "applicationCategory": "EducationalApplication",
+      "operatingSystem": "Web Browser (Desktop & Mobile)",
+      "inLanguage": "id-ID",
+      "creator": {
+        "@id": "https://portal-pembelajaran-informatika.pages.dev/#organization"
+      },
+      "featureList": [
+        "Dashboard berbasis peran untuk Guru dan Santri",
+        "Pembaca modul PDF terintegrasi dengan pengelompokan per bab dan mode fokus baca",
+        "Pelacakan progres membaca materi per kelas",
+        "Manajemen tugas lintas kelas, pengumpulan berkas privat, dan umpan balik",
+        "Kuis evaluasi mode fokus dengan pengacakan soal dan autosave draf jawaban",
+        "Lencana pencapaian otomatis (achievement badges) dan halaman Agenda tenggat",
+        "Rekap nilai terpadu dengan bobot tugas dan kuis fleksibel, ekspor CSV, dan cetak PDF",
+        "Dukungan Progressive Web App (PWA) dengan mode terang dan gelap"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://portal-pembelajaran-informatika.pages.dev/#faq",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Apa itu Portal Pembelajaran Informatika?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Portal Pembelajaran Informatika adalah aplikasi web pembelajaran digital berbasis peran (Guru dan Santri) yang dirancang untuk mendukung mata pelajaran Informatika Kurikulum Merdeka dengan pembatasan akses per kelas menggunakan keamanan Row Level Security (RLS)."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Fitur apa saja yang tersedia untuk guru dan siswa?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Guru dapat mengelola kelas, pengguna, pengumuman, materi PDF per bab, tugas lintas kelas, kuis evaluasi dengan impor CSV, serta rekap nilai terpadu dengan ekspor CSV dan cetak PDF. Siswa (santri) dapat membaca modul PDF dengan pelacakan progres, memantau Agenda tenggat, mengumpulkan tugas, mengerjakan kuis, melihat nilai, dan mengumpulkan lencana pencapaian."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Bagaimana cara menggunakan pembaca PDF per bab dan kuis mode fokus?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Setelah masuk sesuai akun dan kelas masing-masing, pilih menu Materi untuk membuka modul PDF yang sudah dikelompokkan per bab dalam tampilan inline mode fokus baca. Untuk evaluasi, buka menu Kuis untuk memulai kuis mode fokus yang dilengkapi pengacakan soal per siswa, penyimpanan otomatis draf jawaban, serta pembahasan setelah tenggat berakhir."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Apakah portal ini bisa diakses dari HP maupun laptop?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ya. Portal ini dirancang responsif untuk browser desktop maupun ponsel serta mendukung teknologi Progressive Web App (PWA), sehingga dapat dipasang ke layar utama perangkat dan mendukung tema terang maupun gelap."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Apa fungsi lencana pencapaian (achievement badges)?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Lencana pencapaian diberikan secara otomatis untuk mengapresiasi progres belajar siswa, seperti ketuntasan membaca materi per bab dan kelulusan kuis evaluasi sesuai batas KKM yang ditetapkan guru."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kurikulum dan jenjang apa saja yang didukung?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Portal ini mendukung pembelajaran Informatika Kurikulum Merdeka dengan struktur jenjang kelas VII, VIII, IX, X, XI, dan XII yang dapat diatur sesuai kelas aktif oleh guru."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Siapa pengembang Portal Pembelajaran Informatika?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Portal Pembelajaran Informatika dikembangkan oleh Andi Nuzul Maruf, S.Pd. melalui NICTH-COM di Kabupaten Wajo, Sulawesi Selatan, Indonesia."
+          }
+        }
+      ]
+    }
+  ]
+}
     </script>
 
     <!-- Font Sans-Serif Modern (Inter) & Monospace Teknis (JetBrains Mono) -->
@@ -76,19 +179,38 @@
   <body>
     <div id="root"></div>
 
-    <!-- Konten Semantik untuk Robot Pencari (Googlebot) sebelum JavaScript dimuat -->
+    <!-- Fallback Semantik untuk Crawler Non-JavaScript -->
     <noscript>
-      <main style="max-width: 720px; margin: 40px auto; font-family: sans-serif; padding: 0 16px;">
-        <h1>Informatika Learning Portal — Belajar, Berlatih &amp; Berkembang</h1>
-        <p>
-          Platform pembelajaran digital interaktif untuk mata pelajaran Informatika, Koding, dan
-          Kecerdasan Artifisial. Siswa dan guru dapat mengakses modul pembelajaran PDF,
-          mengumpulkan tugas kelas, serta mengerjakan kuis evaluasi secara daring.
-        </p>
+      <main style="max-width: 780px; margin: 40px auto; font-family: sans-serif; padding: 0 20px; line-height: 1.6;">
+        <h1>Portal Pembelajaran Informatika</h1>
+        <p>Portal pembelajaran Informatika Kurikulum Merdeka untuk Guru dan Santri kelas VII–XII: modul PDF terkelompok per bab, tugas kelas, kuis mode fokus, dan lencana pencapaian.</p>
+        <h2>Fitur Utama</h2>
+        <ul>
+          <li>Dashboard berbasis peran untuk Guru dan Santri</li>
+          <li>Pembaca modul PDF terintegrasi dengan pengelompokan per bab dan mode fokus baca</li>
+          <li>Pelacakan progres membaca materi per kelas</li>
+          <li>Manajemen tugas lintas kelas, pengumpulan berkas privat, dan umpan balik</li>
+          <li>Kuis evaluasi mode fokus dengan pengacakan soal dan autosave draf jawaban</li>
+          <li>Lencana pencapaian otomatis (achievement badges) dan halaman Agenda tenggat</li>
+          <li>Rekap nilai terpadu dengan bobot tugas dan kuis fleksibel, ekspor CSV, dan cetak PDF</li>
+          <li>Dukungan Progressive Web App (PWA) dengan mode terang dan gelap</li>
+        </ul>
+        <h2>Pertanyaan Umum (FAQ)</h2>
+        <ul>
+          <li><strong>Apa itu Portal Pembelajaran Informatika?</strong><br />Portal Pembelajaran Informatika adalah aplikasi web pembelajaran digital berbasis peran (Guru dan Santri) yang dirancang untuk mendukung mata pelajaran Informatika Kurikulum Merdeka dengan pembatasan akses per kelas menggunakan keamanan Row Level Security (RLS).</li>
+          <li><strong>Fitur apa saja yang tersedia untuk guru dan siswa?</strong><br />Guru dapat mengelola kelas, pengguna, pengumuman, materi PDF per bab, tugas lintas kelas, kuis evaluasi dengan impor CSV, serta rekap nilai terpadu dengan ekspor CSV dan cetak PDF. Siswa (santri) dapat membaca modul PDF dengan pelacakan progres, memantau Agenda tenggat, mengumpulkan tugas, mengerjakan kuis, melihat nilai, dan mengumpulkan lencana pencapaian.</li>
+          <li><strong>Bagaimana cara menggunakan pembaca PDF per bab dan kuis mode fokus?</strong><br />Setelah masuk sesuai akun dan kelas masing-masing, pilih menu Materi untuk membuka modul PDF yang sudah dikelompokkan per bab dalam tampilan inline mode fokus baca. Untuk evaluasi, buka menu Kuis untuk memulai kuis mode fokus yang dilengkapi pengacakan soal per siswa, penyimpanan otomatis draf jawaban, serta pembahasan setelah tenggat berakhir.</li>
+          <li><strong>Apakah portal ini bisa diakses dari HP maupun laptop?</strong><br />Ya. Portal ini dirancang responsif untuk browser desktop maupun ponsel serta mendukung teknologi Progressive Web App (PWA), sehingga dapat dipasang ke layar utama perangkat dan mendukung tema terang maupun gelap.</li>
+          <li><strong>Apa fungsi lencana pencapaian (achievement badges)?</strong><br />Lencana pencapaian diberikan secara otomatis untuk mengapresiasi progres belajar siswa, seperti ketuntasan membaca materi per bab dan kelulusan kuis evaluasi sesuai batas KKM yang ditetapkan guru.</li>
+          <li><strong>Kurikulum dan jenjang apa saja yang didukung?</strong><br />Portal ini mendukung pembelajaran Informatika Kurikulum Merdeka dengan struktur jenjang kelas VII, VIII, IX, X, XI, dan XII yang dapat diatur sesuai kelas aktif oleh guru.</li>
+          <li><strong>Siapa pengembang Portal Pembelajaran Informatika?</strong><br />Portal Pembelajaran Informatika dikembangkan oleh Andi Nuzul Maruf, S.Pd. melalui NICTH-COM di Kabupaten Wajo, Sulawesi Selatan, Indonesia.</li>
+        </ul>
+        <footer>
+          <p>Dikembangkan oleh Andi Nuzul Maruf, S.Pd. — NICTH-COM (Kabupaten Wajo, Sulawesi Selatan, Indonesia).</p>
+        </footer>
       </main>
     </noscript>
 
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

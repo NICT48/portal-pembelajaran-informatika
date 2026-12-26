@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import SeoHead from './components/SeoHead'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
 import {
@@ -434,7 +435,12 @@ function PortalApp() {
   }
 
   return (
-    <Shell profile={profile} page={page} setPage={navigateTo} badges={navBadges}>
+    <>
+      <SeoHead
+        title={`${page} — Portal Pembelajaran Informatika`}
+        robots="noindex, nofollow"
+      />
+      <Shell profile={profile} page={page} setPage={navigateTo} badges={navBadges}>
       {error && <Notice text={error} />}
       <ErrorBoundary resetKey={page}>
         <Suspense fallback={<Loader />}>{content}</Suspense>
@@ -464,6 +470,7 @@ function PortalApp() {
         </Modal>
       )}
     </Shell>
+    </>
   )
 }
 

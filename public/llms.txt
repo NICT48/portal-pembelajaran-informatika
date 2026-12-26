@@ -1,0 +1,32 @@
+# Portal Pembelajaran Informatika
+
+> Portal pembelajaran digital mata pelajaran Informatika Kurikulum Merdeka (kelas VII–XII) berbasis peran untuk Guru dan Santri, dikembangkan oleh Andi Nuzul Maruf, S.Pd. (NICTH-COM).
+
+## Ringkasan
+- **URL Produksi:** https://portal-pembelajaran-informatika.pages.dev/
+- **Bahasa:** Bahasa Indonesia (`id-ID`)
+- **Kurikulum & Jenjang:** Kurikulum Merdeka — Informatika kelas VII, VIII, IX, X, XI, dan XII
+- **Pengembang:** Andi Nuzul Maruf, S.Pd. — NICTH-COM (Kabupaten Wajo, Sulawesi Selatan, Indonesia)
+- **Aksesibilitas Perangkat:** Web responsif (desktop & ponsel) dengan dukungan Progressive Web App (PWA), mode terang dan gelap
+
+## Fitur Utama
+- Dashboard berbasis peran untuk Guru dan Santri
+- Pembaca modul PDF terintegrasi dengan pengelompokan per bab dan mode fokus baca
+- Pelacakan progres membaca materi per kelas
+- Manajemen tugas lintas kelas, pengumpulan berkas privat, dan umpan balik
+- Kuis evaluasi mode fokus dengan pengacakan soal dan autosave draf jawaban
+- Lencana pencapaian otomatis (achievement badges) dan halaman Agenda tenggat
+- Rekap nilai terpadu dengan bobot tugas dan kuis fleksibel, ekspor CSV, dan cetak PDF
+- Dukungan Progressive Web App (PWA) dengan mode terang dan gelap
+
+## Teknologi
+- Frontend: React 19, TypeScript 5.9, Vite 7, CSS murni
+- Pembaca PDF: `react-pdf` dan `pdfjs-dist` (worker di-cache terpisah)
+- Backend & Keamanan: Supabase (Auth, PostgreSQL, Storage, Row Level Security / RLS)
+- Hosting: Cloudflare Pages
+
+## Halaman Publik
+- [Beranda / Halaman Masuk Portal](https://portal-pembelajaran-informatika.pages.dev/): Pengenalan portal, ringkasan fitur, FAQ, serta gerbang autentikasi Guru dan Santri.
+
+## Catatan Akses Data
+Seluruh data siswa, tugas, nilai, berkas PDF materi, dan sesi kuis aktif bersifat privat di balik autentikasi Supabase serta tidak diindeks oleh mesin pencari.

@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabase'
 import { sortClassesByGrade } from '../lib/format'
 import { Field, Notice } from '../components/UI'
 import type { ClassRoom } from '../lib/types'
+import SeoHead from '../components/SeoHead'
+import { AUTHOR_NAME, BRAND_NAME, DEFAULT_DESCRIPTION, DEFAULT_TITLE, PORTAL_FAQS, SITE_URL } from '../lib/seoData'
 
 export const EXPECTED_ROLE_KEY = 'portal_expected_role'
 
@@ -169,10 +171,17 @@ export default function AuthPage({
   }
 
   return (
-    <main className="auth-page">
+    <div className="auth-shell">
+      <SeoHead
+        title={DEFAULT_TITLE}
+        description={DEFAULT_DESCRIPTION}
+        canonical={SITE_URL}
+        robots="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+      />
+      <main className="auth-page">
       <section className="auth-art" aria-label="Pengantar Portal">
         <div className="geometry" aria-label="NICTH-COM">
-          <img src="/nicth-com-logo.webp" alt="Logo NICTH-COM" className="geometry-logo" />
+          <img src="/nicth-com-logo.webp" alt="Logo NICTH-COM pengembang Portal Pembelajaran Informatika" className="geometry-logo" width={36} height={36} decoding="async" />
         </div>
         <div>
           <p className="auth-hero-title">
@@ -188,7 +197,7 @@ export default function AuthPage({
       <section className="auth-panel">
         <div className="auth-card">
           <div className="logo">
-            <img src="/logo-icon.png" alt="Logo Informatika Learning Portal" />
+            <img src="/logo-icon.png" alt="Logo Portal Pembelajaran Informatika" width={64} height={64} decoding="async" />
           </div>
           <div className="basmalah">بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيم</div>
           <h1>Portal Pembelajaran Informatika</h1>
@@ -390,6 +399,41 @@ export default function AuthPage({
           )}
         </div>
       </section>
-    </main>
+      </main>
+
+      <section className="auth-aeo-section" aria-labelledby="tentang-portal-heading">
+        <div className="auth-aeo-inner">
+          <article className="auth-aeo-summary">
+            <h2 id="tentang-portal-heading">Tentang Portal Pembelajaran Informatika</h2>
+            <p>
+              Portal Pembelajaran Informatika adalah ruang belajar digital Kurikulum Merdeka untuk
+              guru dan santri kelas VII–XII yang dikembangkan oleh {BRAND_NAME}. Seluruh materi PDF
+              terkelompok per bab, tugas lintas kelas, kuis evaluasi mode fokus, serta lencana
+              pencapaian terintegrasi dalam satu platform responsif yang dilindungi autentikasi dan
+              pembatasan akses per kelas.
+            </p>
+          </article>
+
+          <div className="auth-aeo-faq" aria-labelledby="faq-portal-heading">
+            <h2 id="faq-portal-heading">Pertanyaan Umum (FAQ)</h2>
+            <div className="auth-faq-list">
+              {PORTAL_FAQS.map((item) => (
+                <details className="auth-faq-item" key={item.question}>
+                  <summary>{item.question}</summary>
+                  <p>{item.answer}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+
+          <footer className="auth-aeo-footer">
+            <p>
+              © {new Date().getFullYear()} {BRAND_NAME} — {AUTHOR_NAME} · Kabupaten Wajo, Sulawesi
+              Selatan, Indonesia
+            </p>
+          </footer>
+        </div>
+      </section>
+    </div>
   )
 }
