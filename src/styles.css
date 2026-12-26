@@ -29,7 +29,7 @@
   --input-bg: rgba(255, 255, 255, 0.74);
   --text: #091310;
   --text-body: #2C3E38;
-  --text-muted: #5B7069;
+  --text-muted: #435650;
   --border: rgba(5, 150, 105, 0.20);
   --border-hairline: rgba(5, 150, 105, 0.16);
   --border-input: rgba(5, 150, 105, 0.22);
@@ -42,8 +42,8 @@
   --shimmer-highlight: rgba(255, 255, 255, 0.92);
 
   /* Warna Aksen Utama: Hijau Emerald & Teknologi */
-  --accent: #059669;
-  --accent-hover: #047857;
+  --accent: #047857;
+  --accent-hover: #065F46;
   --accent-secondary: #0D9488;
   --accent-fg: #FFFFFF;
   --accent-subtle: rgba(16, 185, 129, 0.12);

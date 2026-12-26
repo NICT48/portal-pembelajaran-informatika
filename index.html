@@ -168,13 +168,24 @@
 }
     </script>
 
-    <!-- Font Sans-Serif Modern (Inter) & Monospace Teknis (JetBrains Mono) -->
+    <!-- Preload Logo Utama (LCP / Above-the-Fold) -->
+    <link rel="preload" as="image" href="/logo-icon.webp" type="image/webp" fetchpriority="high" />
+
+    <!-- Font Sans-Serif Modern (Inter) & Monospace Teknis (JetBrains Mono) Non-Blocking -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap"
-      rel="stylesheet"
+      onload="this.onload=null;this.rel='stylesheet'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
   </head>
   <body>
     <div id="root"></div>

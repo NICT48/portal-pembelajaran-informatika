@@ -197,7 +197,7 @@ export default function AuthPage({
       <section className="auth-panel">
         <div className="auth-card">
           <div className="logo">
-            <img src="/logo-icon.png" alt="Logo Portal Pembelajaran Informatika" width={64} height={64} decoding="async" />
+            <img src="/logo-icon.webp" alt="Logo Portal Pembelajaran Informatika" width={64} height={64} fetchPriority="high" decoding="async" />
           </div>
           <div className="basmalah">بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيم</div>
           <h1>Portal Pembelajaran Informatika</h1>
