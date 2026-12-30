@@ -8,6 +8,11 @@ import {
   type ReadingProgress,
 } from '../lib/readingProgress'
 
+type YTCaptionTrack = {
+  languageCode: string
+  displayName: string
+}
+
 type YTPlayerInstance = {
   playVideo: () => void
   pauseVideo: () => void
@@ -18,10 +23,16 @@ type YTPlayerInstance = {
   unMute: () => void
   isMuted: () => boolean
   setPlaybackRate: (rate: number) => void
+  loadModule?: (module: string) => void
+  unloadModule?: (module: string) => void
+  setOption?: (module: string, option: string, value: unknown) => void
+  getOption?: (module: string, option: string) => unknown
+  getOptions?: (module?: string) => string[]
   destroy: () => void
 }
 
 type YTStateEvent = { data: number }
+type YTQualityEvent = { data: string }
 
 type YTNamespace = {
   Player: new (
@@ -33,6 +44,7 @@ type YTNamespace = {
       events?: {
         onReady?: (ev: { target: YTPlayerInstance }) => void
         onStateChange?: (ev: YTStateEvent) => void
+        onPlaybackQualityChange?: (ev: YTQualityEvent) => void
       }
     }
   ) => YTPlayerInstance
@@ -102,6 +114,78 @@ function formatClock(sec: number): string {
 
 const SPEED_OPTIONS = [1, 1.25, 1.5, 2]
 
+const CAPTION_SIZE_OPTIONS: Array<{ value: number; label: string }> = [
+  { value: -1, label: 'Kecil' },
+  { value: 0, label: 'Normal' },
+  { value: 1, label: 'Besar' },
+  { value: 2, label: 'Ekstra' },
+]
+
+const QUALITY_LABEL_MAP: Record<string, string> = {
+  tiny: '144p',
+  small: '240p',
+  medium: '360p',
+  large: '480p',
+  hd720: 'HD 720p',
+  hd1080: 'FHD 1080p',
+  hd1440: '2K 1440p',
+  hd2160: '4K 2160p',
+  highres: '4K+',
+}
+
+function formatQualityLabel(code: string): string {
+  return QUALITY_LABEL_MAP[code] || ''
+}
+
+function readCaptionTracks(player: YTPlayerInstance | null): YTCaptionTrack[] {
+  if (!player?.getOption) return []
+  try {
+    const raw = player.getOption('captions', 'tracklist')
+    if (!Array.isArray(raw)) return []
+    const parsed: YTCaptionTrack[] = []
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue
+      const rec = item as Record<string, unknown>
+      const languageCode = typeof rec.languageCode === 'string' ? rec.languageCode : ''
+      const displayName =
+        typeof rec.displayName === 'string'
+          ? rec.displayName
+          : typeof rec.name === 'string'
+            ? rec.name
+            : languageCode.toUpperCase()
+      if (languageCode) {
+        parsed.push({ languageCode, displayName })
+      }
+    }
+    return parsed
+  } catch {
+    return []
+  }
+}
+
+function applyCaptionSettings(
+  player: YTPlayerInstance | null,
+  enabled: boolean,
+  fontSize: number,
+  langCode: string
+) {
+  if (!player) return
+  try {
+    if (!enabled) {
+      player.unloadModule?.('captions')
+      player.unloadModule?.('cc')
+      return
+    }
+    player.loadModule?.('captions')
+    player.setOption?.('captions', 'fontSize', fontSize)
+    if (langCode) {
+      player.setOption?.('captions', 'track', { languageCode: langCode })
+    }
+  } catch {
+    // Abaikan jika modul captions belum siap atau tidak tersedia pada video
+  }
+}
+
 export default function MaterialVideoPlayer({
   materialId,
   title,
@@ -127,6 +211,7 @@ export default function MaterialVideoPlayer({
   const stageRef = useRef<HTMLDivElement | null>(null)
   const mountRef = useRef<HTMLDivElement | null>(null)
   const playerRef = useRef<YTPlayerInstance | null>(null)
+  const ccWrapRef = useRef<HTMLDivElement | null>(null)
 
   const [started, setStarted] = useState(false)
   const [focusMode, setFocusMode] = useState(true)
@@ -138,7 +223,31 @@ export default function MaterialVideoPlayer({
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const [speedIdx, setSpeedIdx] = useState(0)
+  const [qualityLabel, setQualityLabel] = useState('')
   const [apiError, setApiError] = useState('')
+
+  // Pengaturan Subtitle (CC) — default mati & bahasa Indonesia
+  const [ccEnabled, setCcEnabled] = useState(false)
+  const [ccMenuOpen, setCcMenuOpen] = useState(false)
+  const [ccFontSize, setCcFontSize] = useState(0)
+  const [ccLang, setCcLang] = useState('id')
+  const [captionTracks, setCaptionTracks] = useState<YTCaptionTrack[]>([])
+
+  const ccEnabledRef = useRef(ccEnabled)
+  const ccFontSizeRef = useRef(ccFontSize)
+  const ccLangRef = useRef(ccLang)
+
+  useEffect(() => {
+    ccEnabledRef.current = ccEnabled
+  }, [ccEnabled])
+
+  useEffect(() => {
+    ccFontSizeRef.current = ccFontSize
+  }, [ccFontSize])
+
+  useEffect(() => {
+    ccLangRef.current = ccLang
+  }, [ccLang])
 
   const [saving, setSaving] = useState(false)
   const [completed, setCompleted] = useState(initialProgress?.status === 'completed')
@@ -147,6 +256,18 @@ export default function MaterialVideoPlayer({
   useEffect(() => {
     setCompleted(initialProgress?.status === 'completed')
   }, [initialProgress?.status])
+
+  // Tutup popover CC saat klik di luar menu
+  useEffect(() => {
+    if (!ccMenuOpen) return
+    const onPointerDown = (e: PointerEvent) => {
+      if (ccWrapRef.current && !ccWrapRef.current.contains(e.target as Node)) {
+        setCcMenuOpen(false)
+      }
+    }
+    window.addEventListener('pointerdown', onPointerDown)
+    return () => window.removeEventListener('pointerdown', onPointerDown)
+  }, [ccMenuOpen])
 
   // Aktifkan mode fokus 1 layar penuh (menyatu dengan header, tanpa scrollbar)
   useEffect(() => {
@@ -169,11 +290,12 @@ export default function MaterialVideoPlayer({
     let cancelled = false
     setApiError('')
     setBuffering(true)
+    setQualityLabel('')
+    setCaptionTracks([])
 
     loadYouTubeIframeApi()
       .then((YT) => {
         if (cancelled || !mountRef.current) return
-        // Buat elemen target baru agar aman di React StrictMode
         mountRef.current.innerHTML = ''
         const target = document.createElement('div')
         mountRef.current.appendChild(target)
@@ -190,6 +312,9 @@ export default function MaterialVideoPlayer({
             modestbranding: 1,
             playsinline: 1,
             rel: 0,
+            hl: 'id',
+            cc_lang_pref: 'id',
+            cc_load_policy: 0,
           },
           events: {
             onReady: (ev) => {
@@ -198,6 +323,12 @@ export default function MaterialVideoPlayer({
               setBuffering(false)
               setDuration(ev.target.getDuration() || 0)
               setMuted(ev.target.isMuted())
+              applyCaptionSettings(
+                ev.target,
+                ccEnabledRef.current,
+                ccFontSizeRef.current,
+                ccLangRef.current
+              )
               ev.target.playVideo()
             },
             onStateChange: (ev) => {
@@ -207,9 +338,27 @@ export default function MaterialVideoPlayer({
               setPlaying(state === 1)
               setBuffering(state === 3)
               setEnded(state === 0)
-              const d = playerRef.current?.getDuration() || 0
+              const p = playerRef.current
+              const d = p?.getDuration() || 0
               if (d > 0) setDuration(d)
               if (state === 0 && d > 0) setCurrentTime(d)
+              if (state === 1 && p) {
+                if (!ccEnabledRef.current) {
+                  applyCaptionSettings(p, false, ccFontSizeRef.current, ccLangRef.current)
+                }
+                const tracks = readCaptionTracks(p)
+                if (tracks.length > 0) {
+                  setCaptionTracks(tracks)
+                  if (!tracks.some((t) => t.languageCode === ccLangRef.current)) {
+                    const idTrack = tracks.find((t) => t.languageCode.startsWith('id'))
+                    setCcLang(idTrack ? idTrack.languageCode : tracks[0].languageCode)
+                  }
+                }
+              }
+            },
+            onPlaybackQualityChange: (ev) => {
+              if (cancelled) return
+              setQualityLabel(formatQualityLabel(ev.data))
             },
           },
         })
@@ -273,6 +422,46 @@ export default function MaterialVideoPlayer({
     }
   }, [ready, muted])
 
+  const toggleCcEnabled = useCallback(() => {
+    if (!ready) return
+    setCcEnabled((prev) => {
+      const next = !prev
+      applyCaptionSettings(playerRef.current, next, ccFontSizeRef.current, ccLangRef.current)
+      return next
+    })
+  }, [ready])
+
+  const handleCcFontSize = useCallback(
+    (size: number) => {
+      setCcFontSize(size)
+      if (ccEnabledRef.current) {
+        applyCaptionSettings(playerRef.current, true, size, ccLangRef.current)
+      }
+    },
+    []
+  )
+
+  const handleCcLangChange = useCallback(
+    (langCode: string) => {
+      setCcLang(langCode)
+      if (ccEnabledRef.current) {
+        applyCaptionSettings(playerRef.current, true, ccFontSizeRef.current, langCode)
+      }
+    },
+    []
+  )
+
+  const handleToggleCcMenu = useCallback(() => {
+    setCcMenuOpen((prev) => {
+      const next = !prev
+      if (next && playerRef.current) {
+        const tracks = readCaptionTracks(playerRef.current)
+        if (tracks.length > 0) setCaptionTracks(tracks)
+      }
+      return next
+    })
+  }, [])
+
   const cycleSpeed = useCallback(() => {
     const p = playerRef.current
     if (!p || !ready) return
@@ -311,12 +500,16 @@ export default function MaterialVideoPlayer({
     if (ended && value < duration) setEnded(false)
   }
 
-  // Pintasan keyboard (Escape, Space, Panah Kiri/Kanan, M, F)
+  // Pintasan keyboard (Escape, Space, Panah Kiri/Kanan, M, C, F)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if (e.key === 'Escape') {
+        if (ccMenuOpen) {
+          setCcMenuOpen(false)
+          return
+        }
         if (!document.fullscreenElement) onClose()
         return
       }
@@ -332,13 +525,15 @@ export default function MaterialVideoPlayer({
         seekBy(-10)
       } else if (e.key.toLowerCase() === 'm') {
         toggleMute()
+      } else if (e.key.toLowerCase() === 'c') {
+        toggleCcEnabled()
       } else if (e.key.toLowerCase() === 'f') {
         toggleFullscreen()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose, started, ready, togglePlay, seekBy, toggleMute, toggleFullscreen])
+  }, [onClose, started, ready, ccMenuOpen, togglePlay, seekBy, toggleMute, toggleCcEnabled, toggleFullscreen])
 
   async function handleMarkCompleted() {
     if (!isStudent || saving || completed) return
@@ -521,6 +716,85 @@ export default function MaterialVideoPlayer({
                       background: `linear-gradient(to right, var(--accent) ${progressPct}%, rgba(255,255,255,0.22) ${progressPct}%)`,
                     }}
                   />
+                </div>
+
+                {qualityLabel && (
+                  <span
+                    className="yt-ctrl-quality"
+                    title="Kualitas otomatis dari YouTube sesuai layar & koneksi"
+                    aria-label={`Kualitas aktif ${qualityLabel}`}
+                  >
+                    {qualityLabel}
+                  </span>
+                )}
+
+                <div className="yt-ctrl-cc-wrap" ref={ccWrapRef}>
+                  <button
+                    type="button"
+                    className={`yt-ctrl-btn yt-ctrl-cc-btn ${ccEnabled ? 'is-active' : ''}`}
+                    onClick={handleToggleCcMenu}
+                    disabled={!ready}
+                    aria-expanded={ccMenuOpen}
+                    aria-label="Pengaturan subtitle"
+                    title="Subtitle (C untuk nyala/mati)"
+                  >
+                    CC
+                  </button>
+
+                  {ccMenuOpen && (
+                    <div className="yt-cc-popover" role="dialog" aria-label="Pengaturan subtitle">
+                      <div className="yt-cc-row">
+                        <span className="yt-cc-label">Subtitle (CC)</span>
+                        <button
+                          type="button"
+                          className={`yt-cc-toggle ${ccEnabled ? 'is-active' : ''}`}
+                          onClick={toggleCcEnabled}
+                        >
+                          {ccEnabled ? 'Aktif' : 'Mati'}
+                        </button>
+                      </div>
+
+                      <div className="yt-cc-section">
+                        <span className="yt-cc-label">Ukuran Teks</span>
+                        <div className="yt-cc-sizes">
+                          {CAPTION_SIZE_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              className={`yt-cc-size-btn ${ccFontSize === opt.value ? 'is-active' : ''}`}
+                              onClick={() => handleCcFontSize(opt.value)}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {captionTracks.length > 0 ? (
+                        <div className="yt-cc-section">
+                          <label className="yt-cc-label" htmlFor={`yt-cc-lang-${materialId}`}>
+                            Bahasa
+                          </label>
+                          <select
+                            id={`yt-cc-lang-${materialId}`}
+                            className="yt-cc-select"
+                            value={ccLang}
+                            onChange={(e) => handleCcLangChange(e.target.value)}
+                          >
+                            {captionTracks.map((track) => (
+                              <option key={track.languageCode} value={track.languageCode}>
+                                {track.displayName}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : (
+                        <p className="yt-cc-note">
+                          Default bahasa Indonesia. Pilihan track muncul jika tersedia subtitle manual di video.
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <button
