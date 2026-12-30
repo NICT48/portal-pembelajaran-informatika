@@ -1076,10 +1076,10 @@ export default function MaterialsPage({
   return (
     <>
       <PageHead
-        title={profile.role === 'teacher' ? 'Materi PDF per Bab' : 'Materi Pembelajaran'}
+        title={profile.role === 'teacher' ? 'Materi per Bab' : 'Materi Pembelajaran'}
         text={
           profile.role === 'teacher'
-            ? 'Kelola materi berdasarkan Bab dan Sub Bab, lalu pantau progres membaca santri.'
+            ? 'Kelola materi berdasarkan Bab dan Sub Bab (PDF & video YouTube), lalu pantau progres belajar santri.'
             : activeChapterGroup
               ? 'Pilih sub bab di bawah ini untuk mulai membaca modul PDF.'
               : 'Pilih Bab terlebih dahulu untuk membuka materi pembelajaran per sub bab.'

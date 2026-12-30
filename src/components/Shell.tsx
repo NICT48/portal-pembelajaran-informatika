@@ -11,7 +11,7 @@ interface NavGroup {
 
 const teacherGroups: NavGroup[] = [
   { label: 'Utama', items: ['Beranda', 'Agenda'] },
-  { label: 'Pembelajaran', items: ['Kelas', 'Materi PDF'] },
+  { label: 'Pembelajaran', items: ['Kelas', 'Materi'] },
   { label: 'Evaluasi', items: ['Tugas', 'Kuis', 'Pengumpulan', 'Rekap Nilai'] },
   { label: 'Sistem', items: ['Pengguna', 'Storage'] },
 ]

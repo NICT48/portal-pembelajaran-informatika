@@ -32,6 +32,7 @@ export default function MaterialVideoPlayer({
 }) {
   const videoId = extractYouTubeId(videoUrl)
   const [playing, setPlaying] = useState(false)
+  const [focusMode, setFocusMode] = useState(true)
   const [saving, setSaving] = useState(false)
   const [completed, setCompleted] = useState(initialProgress?.status === 'completed')
   const [statusError, setStatusError] = useState('')
@@ -39,6 +40,18 @@ export default function MaterialVideoPlayer({
   useEffect(() => {
     setCompleted(initialProgress?.status === 'completed')
   }, [initialProgress?.status])
+
+  // Aktifkan Mode Fokus Video (menyembunyikan sidebar seperti Mode Fokus Ujian)
+  useEffect(() => {
+    if (focusMode) {
+      document.body.setAttribute('data-exam-focus', 'true')
+    } else {
+      document.body.removeAttribute('data-exam-focus')
+    }
+    return () => {
+      document.body.removeAttribute('data-exam-focus')
+    }
+  }, [focusMode])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -64,14 +77,21 @@ export default function MaterialVideoPlayer({
   }
 
   return (
-    <div className="reader-overlay reader-inline video-player-wrap">
-      <div className="reader-shell">
+    <div className={`video-player-wrap ${focusMode ? 'is-focus' : ''}`}>
+      <div className="video-player-shell">
         <header className="video-player-head">
           <div className="video-player-title">
             <span className="video-tag">VIDEO</span>
             <h2>{title}</h2>
           </div>
           <div className="video-player-actions">
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => setFocusMode((prev) => !prev)}
+            >
+              {focusMode ? 'Tampilkan Menu' : 'Mode Fokus'}
+            </button>
             {hasPdf && onSwitchToPdf && (
               <button type="button" className="ghost" onClick={onSwitchToPdf}>
                 Buka Buku PDF

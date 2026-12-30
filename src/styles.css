@@ -4222,7 +4222,7 @@ table select {
 }
 
 /* ==========================================================================
-   MATERI VIDEO YOUTUBE 16:9 & MODAL PILIHAN FORMAT (PDF / VIDEO)
+   MATERI VIDEO YOUTUBE 16:9, MODE FOKUS & MODAL PILIHAN FORMAT (PDF / VIDEO)
    ========================================================================== */
 .video-tag {
   display: inline-flex;
@@ -4292,12 +4292,34 @@ table select {
   line-height: 1.4;
 }
 
+.video-player-wrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.video-player-shell {
+  width: min(1040px, 100%);
+  height: auto;
+  overflow: visible;
+  background: var(--surface-strong);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.video-player-wrap.is-focus .video-player-shell {
+  width: min(1240px, 100%);
+}
+
 .video-player-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 18px;
+  padding: 12px 18px;
   border-bottom: 1px solid var(--border);
   flex-wrap: wrap;
 }
@@ -4310,7 +4332,7 @@ table select {
 }
 
 .video-player-title h2 {
-  font-size: 16px;
+  font-size: 15.5px;
   margin: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -4322,16 +4344,17 @@ table select {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .video-player-body {
-  padding: 18px;
+  padding: 14px 18px 18px;
 }
 
+/* Skala otomatis agar seluruh bingkai 16:9 utuh di dalam 1 layar (tidak terpotong) */
 .video-aspect-box {
   position: relative;
-  width: 100%;
-  max-width: 960px;
+  width: min(100%, calc((100svh - 220px) * 16 / 9));
   margin: 0 auto;
   aspect-ratio: 16 / 9;
   border-radius: var(--radius-md);
@@ -4409,13 +4432,13 @@ table select {
 }
 
 .video-player-footer {
-  max-width: 960px;
-  margin: 14px auto 0;
+  max-width: min(100%, calc((100svh - 220px) * 16 / 9));
+  margin: 12px auto 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 16px;
+  padding: 10px 14px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface-soft);
@@ -4445,6 +4468,14 @@ table select {
   object-fit: cover;
   border-radius: 6px;
   flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .video-aspect-box,
+  .video-player-footer {
+    width: 100%;
+    max-width: 100%;
+  }
 }
 
 @media (max-width: 560px) {

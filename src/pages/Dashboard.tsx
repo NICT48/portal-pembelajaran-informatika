@@ -494,7 +494,7 @@ export default function Dashboard({
                 Persentase keterbacaan materi selesai oleh santri aktif pada setiap kelas.
               </small>
             </div>
-            <button type="button" onClick={() => setPage('Materi PDF')}>
+            <button type="button" onClick={() => setPage('Materi')}>
               Kelola Materi →
             </button>
           </div>
@@ -715,7 +715,7 @@ export default function Dashboard({
             {[
               ['Agenda', 'Agenda tenggat'],
               ['Kelas', 'Tambah kelas'],
-              ['Materi PDF', 'Unggah PDF'],
+              ['Materi', 'Kelola Materi'],
               ['Tugas', 'Buat tugas'],
               ['Kuis', 'Kelola kuis'],
               ['Pengumpulan', 'Periksa tugas'],
