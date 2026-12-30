@@ -65,14 +65,21 @@ export async function createMaterial(args: {
   chapter: string
   description: string
   classIds: string[]
-  file: File
+  file?: File | null
+  videoUrl?: string | null
   teacherId: string
 }) {
-  if (args.file.type !== 'application/pdf' || !args.file.name.toLowerCase().endsWith('.pdf')) {
-    throw new Error('Berkas harus PDF.')
+  const cleanVideoUrl = (args.videoUrl || '').trim() || null
+  if (!args.file && !cleanVideoUrl) {
+    throw new Error('Pilih berkas PDF atau masukkan tautan video YouTube.')
   }
-  if (args.file.size > 10 * 1024 * 1024) {
-    throw new Error('Pada versi gratis, PDF dibatasi 10 MB.')
+  if (args.file) {
+    if (args.file.type !== 'application/pdf' || !args.file.name.toLowerCase().endsWith('.pdf')) {
+      throw new Error('Berkas harus PDF.')
+    }
+    if (args.file.size > 10 * 1024 * 1024) {
+      throw new Error('Pada versi gratis, PDF dibatasi 10 MB.')
+    }
   }
   const { data: m, error: e } = await supabase
     .from('materials')
@@ -80,26 +87,29 @@ export async function createMaterial(args: {
       title: args.title,
       chapter: args.chapter,
       description: args.description,
+      video_url: cleanVideoUrl,
       teacher_id: args.teacherId,
     })
     .select()
     .single()
   if (e) throw e
 
-  const path = `${m.id}/${crypto.randomUUID()}-${safe(args.file.name)}`
-  const up = await supabase.storage
-    .from('materials')
-    .upload(path, args.file, { contentType: 'application/pdf' })
-  if (up.error) {
-    await supabase.from('materials').delete().eq('id', m.id)
-    throw up.error
-  }
+  if (args.file) {
+    const path = `${m.id}/${crypto.randomUUID()}-${safe(args.file.name)}`
+    const up = await supabase.storage
+      .from('materials')
+      .upload(path, args.file, { contentType: 'application/pdf' })
+    if (up.error) {
+      await supabase.from('materials').delete().eq('id', m.id)
+      throw up.error
+    }
 
-  const { error: u } = await supabase
-    .from('materials')
-    .update({ file_path: path, file_name: args.file.name, file_size: args.file.size })
-    .eq('id', m.id)
-  if (u) throw u
+    const { error: u } = await supabase
+      .from('materials')
+      .update({ file_path: path, file_name: args.file.name, file_size: args.file.size })
+      .eq('id', m.id)
+    if (u) throw u
+  }
 
   const { error: t } = await supabase
     .from('material_targets')
@@ -113,10 +123,24 @@ export async function updateMaterial(args: {
   chapter: string
   description: string
   classIds: string[]
+  videoUrl?: string | null
 }) {
+  const payload: {
+    title: string
+    chapter: string
+    description: string
+    video_url?: string | null
+  } = {
+    title: args.title,
+    chapter: args.chapter,
+    description: args.description,
+  }
+  if (args.videoUrl !== undefined) {
+    payload.video_url = (args.videoUrl || '').trim() || null
+  }
   const { error } = await supabase
     .from('materials')
-    .update({ title: args.title, chapter: args.chapter, description: args.description })
+    .update(payload)
     .eq('id', args.id)
   if (error) throw error
 

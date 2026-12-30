@@ -17,11 +17,15 @@ import {
 } from '../lib/readingProgress'
 
 const MaterialPdfReader = lazy(() => import('../components/MaterialPdfReader'))
+const MaterialVideoPlayer = lazy(() => import('../components/MaterialVideoPlayer'))
 
 import {
   NEW_CHAPTER_VALUE,
   STUDENT_FILTER_TABS,
   URL_CACHE_TTL_MS,
+  extractYouTubeId,
+  getMaterialFormatLabel,
+  getYouTubeThumbUrl,
   parseChapterLabel,
   type ChapterGroup,
   type OverlayType,
@@ -48,6 +52,8 @@ export default function MaterialsPage({
   const { toastSuccess, toastError } = useToast()
   const [open, setOpen] = useState(false)
   const [viewer, setViewer] = useState<{ material: Material; url: string } | null>(null)
+  const [videoModal, setVideoModal] = useState<Material | null>(null)
+  const [choiceModal, setChoiceModal] = useState<Material | null>(null)
   const resumeViewerAttemptedRef = useRef(false)
   const activeMaterialKey = `portal_active_material:${profile.id}`
   const [openingId, setOpeningId] = useState<string | null>(null)
@@ -71,6 +77,7 @@ export default function MaterialsPage({
   const [uploadDescription, setUploadDescription] = useState('')
   const [uploadClassIds, setUploadClassIds] = useState<string[]>([])
   const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [uploadVideoUrl, setUploadVideoUrl] = useState('')
 
   // State Modal Edit Sub Bab / Bab (Guru)
   const [editTarget, setEditTarget] = useState<Material | null>(null)
@@ -79,6 +86,7 @@ export default function MaterialsPage({
   const [editTitle, setEditTitle] = useState('')
   const [editDescription, setEditDescription] = useState('')
   const [editClassIds, setEditClassIds] = useState<string[]>([])
+  const [editVideoUrl, setEditVideoUrl] = useState('')
   const [editBusy, setEditBusy] = useState(false)
 
   const urlCacheRef = useRef<UrlCacheMap>(new Map())
@@ -424,6 +432,7 @@ export default function MaterialsPage({
     setUploadTitle('')
     setUploadDescription('')
     setUploadFile(null)
+    setUploadVideoUrl('')
     pushOverlayHistory('upload')
     setOpen(true)
   }
@@ -458,8 +467,13 @@ export default function MaterialsPage({
       toastError('Judul sub bab / materi wajib diisi.')
       return
     }
-    if (!uploadFile) {
-      toastError('Pilih berkas PDF yang akan diunggah.')
+    const trimmedVideo = uploadVideoUrl.trim()
+    if (trimmedVideo && !extractYouTubeId(trimmedVideo)) {
+      toastError('Tautan video YouTube tidak valid. Gunakan link youtube.com atau youtu.be.')
+      return
+    }
+    if (!uploadFile && !trimmedVideo) {
+      toastError('Pilih berkas PDF atau masukkan tautan video YouTube.')
       return
     }
 
@@ -471,6 +485,7 @@ export default function MaterialsPage({
         description: uploadDescription.trim(),
         classIds: uploadClassIds,
         file: uploadFile,
+        videoUrl: trimmedVideo || null,
         teacherId: profile.id,
       })
       closeOverlay('upload')
@@ -497,6 +512,7 @@ export default function MaterialsPage({
     setEditTitle(m.title)
     setEditDescription(m.description || '')
     setEditClassIds((m.material_targets || []).map((t) => t.class_id))
+    setEditVideoUrl(m.video_url || '')
     setEditTarget(m)
     pushOverlayHistory('edit')
   }
@@ -523,6 +539,16 @@ export default function MaterialsPage({
       return
     }
 
+    const trimmedEditVideo = editVideoUrl.trim()
+    if (trimmedEditVideo && !extractYouTubeId(trimmedEditVideo)) {
+      toastError('Tautan video YouTube tidak valid. Gunakan link youtube.com atau youtu.be.')
+      return
+    }
+    if (!editTarget.file_path && !trimmedEditVideo) {
+      toastError('Materi harus memiliki minimal berkas PDF atau tautan video YouTube.')
+      return
+    }
+
     setEditBusy(true)
     try {
       await updateMaterial({
@@ -531,6 +557,7 @@ export default function MaterialsPage({
         chapter: finalChapter,
         description: editDescription.trim(),
         classIds: editClassIds,
+        videoUrl: trimmedEditVideo || null,
       })
       closeOverlay('edit')
       toastSuccess('Perubahan Bab & sub bab berhasil disimpan.')
@@ -806,7 +833,8 @@ export default function MaterialsPage({
             }}
           >
             <span className="subchapter-num">{String(subIndex + 1).padStart(2, '0')}</span>
-            <span className="pdf-tag">PDF</span>
+            {m.file_path && <span className="pdf-tag">PDF</span>}
+            {extractYouTubeId(m.video_url) && <span className="video-tag">VIDEO</span>}
             {showChapterPill && <span className="pill">{m.chapter || 'Materi'}</span>}
             <ReadingStatusBadge progress={myProg} />
           </div>
@@ -814,7 +842,10 @@ export default function MaterialsPage({
           <h3>{m.title}</h3>
           {m.description && <p style={{ margin: '4px 0 8px' }}>{m.description}</p>}
           <small>
-            {m.file_name} · {m.file_size ? fmt(Math.round(m.file_size / 1024)) + ' KB' : '-'}
+            {m.file_path
+              ? `${m.file_name} · ${m.file_size ? fmt(Math.round(m.file_size / 1024)) + ' KB' : '-'}`
+              : 'Video Pembelajaran YouTube (16:9)'}
+            {m.file_path && extractYouTubeId(m.video_url) ? ' · Tersedia Video' : ''}
           </small>
 
           <div className="card-progress-wrap" style={{ maxWidth: '460px' }}>
@@ -838,13 +869,33 @@ export default function MaterialsPage({
             onMouseEnter={() => {
               if (m.file_path) getOrFetchSignedUrl(m.file_path).catch(() => {})
             }}
-            onClick={() => view(m)}
+            onClick={() => handleStudentOpenMaterial(m)}
           >
-            {ctaLabel}
+            {getMaterialFormatLabel(m) === 'PDF + Video'
+              ? 'Pilih PDF / Video'
+              : getMaterialFormatLabel(m) === 'Video'
+                ? '▶ Tonton Video'
+                : ctaLabel}
           </button>
         </div>
       </article>
     )
+  }
+
+  function handleStudentOpenMaterial(m: Material) {
+    const hasPdf = Boolean(m.file_path)
+    const hasVideo = Boolean(extractYouTubeId(m.video_url))
+    if (hasPdf && hasVideo) {
+      setChoiceModal(m)
+      return
+    }
+    if (hasVideo) {
+      setVideoModal(m)
+      return
+    }
+    if (hasPdf) {
+      void view(m)
+    }
   }
 
   // Helper render kartu sub-bab untuk Guru
@@ -874,7 +925,8 @@ export default function MaterialsPage({
             }}
           >
             <span className="subchapter-num">{String(subIndex + 1).padStart(2, '0')}</span>
-            <span className="pdf-tag">PDF</span>
+            {m.file_path && <span className="pdf-tag">PDF</span>}
+            {extractYouTubeId(m.video_url) && <span className="video-tag">VIDEO</span>}
             {targetNames.map((cname) => (
               <span key={cname} className="pill">
                 {cname}
@@ -920,15 +972,22 @@ export default function MaterialsPage({
         </div>
 
         <div className="actions" style={{ marginTop: 0, paddingTop: 0, flexShrink: 0 }}>
-          <button
-            disabled={isOpening}
-            onMouseEnter={() => {
-              if (m.file_path) getOrFetchSignedUrl(m.file_path).catch(() => {})
-            }}
-            onClick={() => view(m)}
-          >
-            {isOpening ? 'Membuka...' : '👁 Pratinjau'}
-          </button>
+          {m.file_path && (
+            <button
+              disabled={isOpening}
+              onMouseEnter={() => {
+                if (m.file_path) getOrFetchSignedUrl(m.file_path).catch(() => {})
+              }}
+              onClick={() => view(m)}
+            >
+              {isOpening ? 'Membuka...' : '👁 Pratinjau PDF'}
+            </button>
+          )}
+          {extractYouTubeId(m.video_url) && (
+            <button type="button" onClick={() => setVideoModal(m)}>
+              ▶ Video
+            </button>
+          )}
           <button onClick={() => openReadingSummary(m, true)}>
             Rekap Baca ({totalCompleted}/{totalTarget})
           </button>
@@ -972,6 +1031,43 @@ export default function MaterialsPage({
           initialProgress={readingProgressMap.get(viewer.material.id)}
           onProgressChanged={onReadingProgressChanged}
           onClose={() => closeOverlay('viewer')}
+        />
+      </Suspense>
+    )
+  }
+
+  if (videoModal && extractYouTubeId(videoModal.video_url)) {
+    return (
+      <Suspense
+        fallback={
+          <div className="reader-overlay reader-inline">
+            <div
+              className="reader-shell"
+              style={{ padding: '32px 24px', textAlign: 'center', justifyContent: 'center' }}
+            >
+              <p>Menyiapkan pemutar video...</p>
+            </div>
+          </div>
+        }
+      >
+        <MaterialVideoPlayer
+          materialId={videoModal.id}
+          title={videoModal.title}
+          videoUrl={videoModal.video_url || ''}
+          hasPdf={Boolean(videoModal.file_path)}
+          isStudent={profile.role === 'student'}
+          initialProgress={readingProgressMap.get(videoModal.id)}
+          onProgressChanged={onReadingProgressChanged}
+          onSwitchToPdf={
+            videoModal.file_path
+              ? () => {
+                  const target = videoModal
+                  setVideoModal(null)
+                  void view(target)
+                }
+              : undefined
+          }
+          onClose={() => setVideoModal(null)}
         />
       </Suspense>
     )
@@ -1423,13 +1519,36 @@ export default function MaterialsPage({
                 </div>
               )}
 
-            <Field label="Berkas PDF Sub Bab (maksimal 10 MB)">
+            <Field label="Berkas PDF Sub Bab (opsional jika ada video, maks. 10 MB)">
               <input
                 type="file"
                 accept="application/pdf,.pdf"
                 onChange={(e) => handleUploadFileChange(e.target.files?.[0] || null)}
-                required
               />
+            </Field>
+
+            <Field label="Tautan Video YouTube 16:9 (opsional)">
+              <input
+                type="url"
+                value={uploadVideoUrl}
+                onChange={(e) => setUploadVideoUrl(e.target.value)}
+                placeholder="https://www.youtube.com/watch?v=... atau https://youtu.be/..."
+              />
+              {uploadVideoUrl.trim() && (
+                extractYouTubeId(uploadVideoUrl) ? (
+                  <div className="yt-preview-box">
+                    <img
+                      src={getYouTubeThumbUrl(extractYouTubeId(uploadVideoUrl)!)}
+                      alt="Pratinjau video YouTube"
+                    />
+                    <span className="kkm-badge pass">✓ Tautan video valid</span>
+                  </div>
+                ) : (
+                  <small style={{ color: '#b91c1c' }}>
+                    Format tautan belum dikenali sebagai video YouTube.
+                  </small>
+                )
+              )}
             </Field>
 
             <Field label="Judul Sub Bab / Materi">
@@ -1504,6 +1623,30 @@ export default function MaterialsPage({
               onChange={setEditClassIds}
             />
 
+            <Field label="Tautan Video YouTube 16:9 (opsional)">
+              <input
+                type="url"
+                value={editVideoUrl}
+                onChange={(e) => setEditVideoUrl(e.target.value)}
+                placeholder="https://www.youtube.com/watch?v=... atau https://youtu.be/..."
+              />
+              {editVideoUrl.trim() && (
+                extractYouTubeId(editVideoUrl) ? (
+                  <div className="yt-preview-box">
+                    <img
+                      src={getYouTubeThumbUrl(extractYouTubeId(editVideoUrl)!)}
+                      alt="Pratinjau video YouTube"
+                    />
+                    <span className="kkm-badge pass">✓ Tautan video valid</span>
+                  </div>
+                ) : (
+                  <small style={{ color: '#b91c1c' }}>
+                    Format tautan belum dikenali sebagai video YouTube.
+                  </small>
+                )
+              )}
+            </Field>
+
             <Field label="Deskripsi Singkat Sub Bab">
               <textarea
                 rows={2}
@@ -1543,6 +1686,43 @@ export default function MaterialsPage({
           <a className="primary inline" href={viewer.url} target="_blank" rel="noopener noreferrer">
             Buka di tab baru
           </a>
+        </Modal>
+      )}
+
+      {/* ==================== MODAL PILIHAN FORMAT (SANTRI: PDF vs VIDEO) ==================== */}
+      {choiceModal && (
+        <Modal title={choiceModal.title} onClose={() => setChoiceModal(null)}>
+          <p style={{ marginTop: 0, color: 'var(--text-muted)', fontSize: '13.5px' }}>
+            Pilih cara belajar yang Anda inginkan untuk materi ini:
+          </p>
+          <div className="media-choice-grid">
+            <button
+              type="button"
+              className="media-choice-card"
+              onClick={() => {
+                const target = choiceModal
+                setChoiceModal(null)
+                void view(target)
+              }}
+            >
+              <span className="media-choice-icon" aria-hidden="true">📘</span>
+              <b>Buka Buku PDF</b>
+              <small>Baca modul lengkap dalam mode fokus</small>
+            </button>
+            <button
+              type="button"
+              className="media-choice-card video"
+              onClick={() => {
+                const target = choiceModal
+                setChoiceModal(null)
+                setVideoModal(target)
+              }}
+            >
+              <span className="media-choice-icon" aria-hidden="true">▶</span>
+              <b>Tonton Video</b>
+              <small>Putar penjelasan YouTube langsung di portal</small>
+            </button>
+          </div>
         </Modal>
       )}
 

@@ -39,6 +39,7 @@ export interface Material {
   file_path: string | null
   file_name: string | null
   file_size: number | null
+  video_url?: string | null
   teacher_id: string
   created_at: string
   material_targets?: { class_id: string; classes?: ClassRoom }[]
