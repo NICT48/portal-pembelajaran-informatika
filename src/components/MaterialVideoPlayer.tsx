@@ -38,6 +38,8 @@ type YTNamespace = {
   Player: new (
     element: HTMLElement | string,
     options: {
+      width?: string | number
+      height?: string | number
       videoId: string
       host?: string
       playerVars?: Record<string, number | string>
@@ -301,6 +303,8 @@ export default function MaterialVideoPlayer({
         mountRef.current.appendChild(target)
 
         playerRef.current = new YT.Player(target, {
+          width: '100%',
+          height: '100%',
           videoId,
           host: 'https://www.youtube-nocookie.com',
           playerVars: {
@@ -315,6 +319,7 @@ export default function MaterialVideoPlayer({
             hl: 'id',
             cc_lang_pref: 'id',
             cc_load_policy: 0,
+            origin: window.location.origin,
           },
           events: {
             onReady: (ev) => {
