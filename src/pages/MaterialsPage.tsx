@@ -222,7 +222,7 @@ export default function MaterialsPage({
     for (const c of classes) {
       if (c.active_academic_year?.trim()) years.add(c.active_academic_year.trim())
     }
-    for (const m of semesterMaterials) {
+    for (const m of materials) {
       years.add(getMaterialAcademicYear(m))
     }
     return [...years].sort((a, b) => b.localeCompare(a))
@@ -242,7 +242,7 @@ export default function MaterialsPage({
     const collator = new Intl.Collator('id', { numeric: true, sensitivity: 'base' })
     const map = new Map<string, Material[]>()
 
-    for (const m of materials) {
+    for (const m of semesterMaterials) {
       const key = (m.chapter || '').trim() || 'Materi Umum'
       const list = map.get(key)
       if (list) list.push(m)
@@ -897,7 +897,7 @@ export default function MaterialsPage({
   }
 
   // Helper render kartu sub-bab untuk Santri
-  function renderStudentSubChapterCard(m: Material, _subIndex: number, showChapterPill = false) {
+  function renderStudentSubChapterCard(m: Material, showChapterPill = false) {
     const isOpening = openingId === m.id
     const myProg = readingProgressMap.get(m.id)
     const meetingNum = getMaterialMeetingNumber(m)
@@ -1021,7 +1021,7 @@ export default function MaterialsPage({
   }
 
   // Helper render kartu sub-bab untuk Guru
-  function renderTeacherSubChapterCard(m: Material, _subIndex: number) {
+  function renderTeacherSubChapterCard(m: Material) {
     const matSummaries = summaries.filter((s) => s.material_id === m.id)
     const totalCompleted = matSummaries.reduce((sum, s) => sum + s.completed_students, 0)
     const totalReading = matSummaries.reduce((sum, s) => sum + s.reading_students, 0)
@@ -1376,16 +1376,9 @@ export default function MaterialsPage({
                     <Empty text="Tidak ada sub bab pada kategori status baca ini." />
                   ) : (
                     <div className="list">
-                      {filteredSubChapters.map((m) => {
-                        const originalSubIdx = activeChapterGroup.items.findIndex(
-                          (item) => item.id === m.id
-                        )
-                        return renderStudentSubChapterCard(
-                          m,
-                          originalSubIdx >= 0 ? originalSubIdx : 0,
-                          false
-                        )
-                      })}
+                      {filteredSubChapters.map((m) =>
+                        renderStudentSubChapterCard(m, false)
+                      )}
                     </div>
                   )}
                 </>
@@ -1438,8 +1431,8 @@ export default function MaterialsPage({
                 <Empty text={`Tidak ada bab atau sub bab yang cocok dengan "${studentSearch}".`} />
               ) : (
                 <div className="list">
-                  {studentMatchedMaterials.map((m, idx) =>
-                    renderStudentSubChapterCard(m, idx, true)
+                  {studentMatchedMaterials.map((m) =>
+                    renderStudentSubChapterCard(m, true)
                   )}
                 </div>
               )
@@ -1656,8 +1649,8 @@ export default function MaterialsPage({
 
                     {!isCollapsed && (
                       <div className="list" style={{ marginTop: '12px' }}>
-                        {group.items.map((m, subIdx) =>
-                          renderTeacherSubChapterCard(m, subIdx)
+                        {group.items.map((m) =>
+                          renderTeacherSubChapterCard(m)
                         )}
                       </div>
                     )}
