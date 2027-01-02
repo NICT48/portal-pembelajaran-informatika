@@ -17,6 +17,8 @@ type StorageRpcRow = {
 }
 
 type FileCategory = 'material' | 'assignment' | 'submission' | 'orphan'
+type MinSizeFilter = 'all' | '1mb' | '3mb' | '5mb'
+type MinAgeFilter = 'all' | '30d' | '90d' | '180d'
 
 type EnrichedStorageItem = StorageRpcRow & {
   category: FileCategory
@@ -29,6 +31,8 @@ type EnrichedStorageItem = StorageRpcRow & {
 }
 
 const FREE_QUOTA_BYTES = 1024 * 1024 * 1024 // 1 GB (1.024 MB) paket gratis Supabase
+const DAY_MS = 24 * 60 * 60 * 1000
+const REMOVE_BATCH_SIZE = 100
 
 function formatBytes(bytes: number) {
   if (!bytes || bytes <= 0) return '0 KB'
@@ -42,6 +46,56 @@ function extractShortFileName(path: string) {
   const parts = path.split('/')
   const raw = parts[parts.length - 1] || path
   return raw.replace(/^\d+_/, '')
+}
+
+function buildCategoryBreakdown(items: EnrichedStorageItem[]): string {
+  const counts: Record<FileCategory, number> = {
+    material: 0,
+    assignment: 0,
+    submission: 0,
+    orphan: 0,
+  }
+  for (const item of items) {
+    counts[item.category] += 1
+  }
+  const parts: string[] = []
+  if (counts.material > 0) parts.push(`${counts.material} Materi PDF`)
+  if (counts.assignment > 0) parts.push(`${counts.assignment} Soal Tugas`)
+  if (counts.submission > 0) parts.push(`${counts.submission} Tugas Santri`)
+  if (counts.orphan > 0) parts.push(`${counts.orphan} Berkas Yatim`)
+  return parts.join(' · ')
+}
+
+function minSizeBytes(filter: MinSizeFilter): number {
+  if (filter === '1mb') return 1 * 1024 * 1024
+  if (filter === '3mb') return 3 * 1024 * 1024
+  if (filter === '5mb') return 5 * 1024 * 1024
+  return 0
+}
+
+function minAgeMs(filter: MinAgeFilter): number {
+  if (filter === '30d') return 30 * DAY_MS
+  if (filter === '90d') return 90 * DAY_MS
+  if (filter === '180d') return 180 * DAY_MS
+  return 0
+}
+
+async function removePathsInBatches(
+  bucket: 'materials' | 'submissions',
+  paths: string[]
+): Promise<{ ok: number; fail: number }> {
+  let ok = 0
+  let fail = 0
+  for (let i = 0; i < paths.length; i += REMOVE_BATCH_SIZE) {
+    const chunk = paths.slice(i, i + REMOVE_BATCH_SIZE)
+    const { error } = await supabase.storage.from(bucket).remove(chunk)
+    if (error) {
+      fail += chunk.length
+    } else {
+      ok += chunk.length
+    }
+  }
+  return { ok, fail }
 }
 
 async function markSubmissionFileDeleted(submissionId: string, oldName: string) {
@@ -83,7 +137,10 @@ export default function StoragePage({
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<'all' | FileCategory>('all')
+  const [sizeFilter, setSizeFilter] = useState<MinSizeFilter>('all')
+  const [ageFilter, setAgeFilter] = useState<MinAgeFilter>('all')
   const [sortBy, setSortBy] = useState<'size_desc' | 'newest' | 'oldest'>('size_desc')
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [previewModal, setPreviewModal] = useState<{
     title: string
     url: string
@@ -104,7 +161,17 @@ export default function StoragePage({
     try {
       const { data, error: rpcError } = await supabase.rpc('get_teacher_storage_objects')
       if (rpcError) throw rpcError
-      setRawObjects((data || []) as StorageRpcRow[])
+      const rows = (data || []) as StorageRpcRow[]
+      setRawObjects(rows)
+      const validIds = new Set(rows.map((r) => r.id))
+      setSelectedIds((prev) => {
+        if (prev.size === 0) return prev
+        const next = new Set<string>()
+        for (const id of prev) {
+          if (validIds.has(id)) next.add(id)
+        }
+        return next.size === prev.size ? prev : next
+      })
     } catch (err) {
       setError(
         err instanceof Error
@@ -195,6 +262,8 @@ export default function StoragePage({
     let totalBytes = 0
     let materialBytes = 0
     let materialCount = 0
+    let materialOnlyBytes = 0
+    let materialOnlyCount = 0
     let submissionBytes = 0
     let submissionCount = 0
     let orphanBytes = 0
@@ -205,7 +274,12 @@ export default function StoragePage({
     for (const item of enrichedItems) {
       const size = Number(item.size_bytes) || 0
       totalBytes += size
-      if (item.category === 'material' || item.category === 'assignment') {
+      if (item.category === 'material') {
+        materialBytes += size
+        materialCount += 1
+        materialOnlyBytes += size
+        materialOnlyCount += 1
+      } else if (item.category === 'assignment') {
         materialBytes += size
         materialCount += 1
       } else if (item.category === 'submission') {
@@ -227,6 +301,8 @@ export default function StoragePage({
       totalBytes,
       materialBytes,
       materialCount,
+      materialOnlyBytes,
+      materialOnlyCount,
       submissionBytes,
       submissionCount,
       orphanBytes,
@@ -239,8 +315,17 @@ export default function StoragePage({
 
   const filteredItems = useMemo(() => {
     const kw = search.trim().toLowerCase()
+    const minBytes = minSizeBytes(sizeFilter)
+    const minAge = minAgeMs(ageFilter)
+    const now = Date.now()
+
     const list = enrichedItems.filter((item) => {
       if (categoryFilter !== 'all' && item.category !== categoryFilter) return false
+      if (minBytes > 0 && (Number(item.size_bytes) || 0) < minBytes) return false
+      if (minAge > 0) {
+        const ts = toTimestamp(item.created_at)
+        if (!ts || now - ts < minAge) return false
+      }
       if (kw) {
         const hay = `${item.displayName} ${item.contextLabel} ${item.file_path}`.toLowerCase()
         if (!hay.includes(kw)) return false
@@ -255,7 +340,147 @@ export default function StoragePage({
       .map((item) => ({ item, ts: toTimestamp(item.created_at) }))
       .sort((a, b) => (sortBy === 'newest' ? b.ts - a.ts : a.ts - b.ts))
       .map((entry) => entry.item)
-  }, [enrichedItems, search, categoryFilter, sortBy])
+  }, [enrichedItems, search, categoryFilter, sizeFilter, ageFilter, sortBy])
+
+  const selectedItems = useMemo(
+    () => enrichedItems.filter((item) => selectedIds.has(item.id)),
+    [enrichedItems, selectedIds]
+  )
+
+  const selectedTotalBytes = useMemo(
+    () => selectedItems.reduce((sum, item) => sum + (Number(item.size_bytes) || 0), 0),
+    [selectedItems]
+  )
+
+  const allVisibleSelected =
+    filteredItems.length > 0 && filteredItems.every((item) => selectedIds.has(item.id))
+
+  function toggleSelectItem(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  function toggleSelectAllVisible() {
+    if (filteredItems.length === 0) return
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (allVisibleSelected) {
+        for (const item of filteredItems) next.delete(item.id)
+      } else {
+        for (const item of filteredItems) next.add(item.id)
+      }
+      return next
+    })
+  }
+
+  function clearSelection() {
+    setSelectedIds(new Set())
+  }
+
+  async function executeBulkDelete(items: EnrichedStorageItem[], label: string) {
+    if (items.length === 0 || bulkBusy) return
+    setBulkBusy(true)
+    let successCount = 0
+    let failCount = 0
+    let shouldReload = false
+
+    try {
+      const matItems = items.filter((i) => i.category === 'material' && i.material)
+      const asgItems = items.filter((i) => i.category === 'assignment' && i.assignment)
+      const subItems = items.filter((i) => i.category === 'submission' && i.submission)
+      const orphanMatPaths = items
+        .filter((i) => i.category === 'orphan' && i.bucket_id === 'materials')
+        .map((i) => i.file_path)
+      const orphanSubPaths = items
+        .filter((i) => i.category === 'orphan' && i.bucket_id === 'submissions')
+        .map((i) => i.file_path)
+
+      // 1. Materi PDF (hapus berkas + baris tabel materials)
+      for (const item of matItems) {
+        if (!item.material) continue
+        try {
+          await deleteMaterial(item.material)
+          successCount += 1
+          shouldReload = true
+        } catch {
+          failCount += 1
+        }
+      }
+
+      // 2. Lampiran Soal Tugas (tugas tetap ada, hanya file_path dikosongkan)
+      if (asgItems.length > 0) {
+        const res = await removePathsInBatches(
+          'materials',
+          asgItems.map((i) => i.file_path)
+        )
+        failCount += res.fail
+        for (const item of asgItems) {
+          if (!item.assignment) continue
+          try {
+            const { error: updErr } = await supabase
+              .from('assignments')
+              .update({ file_path: null, file_name: null, file_size: null })
+              .eq('id', item.assignment.id)
+            if (updErr) throw updErr
+            successCount += 1
+            shouldReload = true
+          } catch {
+            failCount += 1
+          }
+        }
+      }
+
+      // 3. Berkas Tugas Santri (nilai & umpan balik tetap tersimpan)
+      if (subItems.length > 0) {
+        const res = await removePathsInBatches(
+          'submissions',
+          subItems.map((i) => i.file_path)
+        )
+        failCount += res.fail
+        for (const item of subItems) {
+          if (!item.submission) continue
+          try {
+            const oldName = item.submission.file_name || extractShortFileName(item.file_path)
+            await markSubmissionFileDeleted(item.submission.id, oldName)
+            successCount += 1
+            shouldReload = true
+          } catch {
+            failCount += 1
+          }
+        }
+      }
+
+      // 4. Berkas Yatim
+      if (orphanMatPaths.length > 0) {
+        const res = await removePathsInBatches('materials', orphanMatPaths)
+        successCount += res.ok
+        failCount += res.fail
+      }
+      if (orphanSubPaths.length > 0) {
+        const res = await removePathsInBatches('submissions', orphanSubPaths)
+        successCount += res.ok
+        failCount += res.fail
+      }
+
+      clearSelection()
+      if (shouldReload) reload()
+      await loadStorageObjects()
+
+      if (failCount === 0) {
+        toastSuccess(`${successCount} ${label} berhasil dihapus.`)
+      } else {
+        toastError(`${successCount} berhasil dihapus, ${failCount} gagal. Silakan coba segarkan dan ulangi sisanya.`)
+      }
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : `Gagal menghapus ${label}.`)
+    } finally {
+      setBulkBusy(false)
+    }
+  }
 
   async function handleOpen(item: EnrichedStorageItem) {
     if (busyId) return
@@ -339,6 +564,43 @@ export default function StoragePage({
     })
   }
 
+  function handleDeleteSelected() {
+    if (selectedItems.length === 0 || bulkBusy) return
+    const breakdown = buildCategoryBreakdown(selectedItems)
+    const hasMaterial = selectedItems.some((i) => i.category === 'material')
+    const hasSubmission = selectedItems.some((i) => i.category === 'submission')
+    const extraNotes: string[] = []
+    if (hasMaterial) extraNotes.push('Data Materi PDF yang dipilih akan ikut terhapus.')
+    if (hasSubmission) extraNotes.push('Nilai dan umpan balik santri tetap aman di database.')
+
+    setConfirmState({
+      title: `Hapus ${selectedItems.length} Berkas Terpilih`,
+      message: `Hapus permanen ${selectedItems.length} berkas (${formatBytes(selectedTotalBytes)})?\n\nRincian: ${breakdown}${extraNotes.length > 0 ? `\n\n${extraNotes.join(' ')}` : ''}`,
+      confirmText: `Hapus ${selectedItems.length} Berkas`,
+      danger: true,
+      onConfirm: () => {
+        setConfirmState(null)
+        void executeBulkDelete(selectedItems, 'berkas terpilih')
+      },
+    })
+  }
+
+  function handleDeleteAllMaterials() {
+    const matItems = enrichedItems.filter((i) => i.category === 'material' && i.material)
+    if (matItems.length === 0 || bulkBusy) return
+
+    setConfirmState({
+      title: 'Hapus Semua Materi PDF',
+      message: `Hapus permanen SEMUA ${matItems.length} materi PDF (${formatBytes(summary.materialOnlyBytes)}) beserta data materinya di halaman Materi?\n\nCatatan: Materi khusus video YouTube (tanpa berkas PDF), tugas, dan nilai santri tidak ikut terhapus.`,
+      confirmText: 'Hapus Semua Materi PDF',
+      danger: true,
+      onConfirm: () => {
+        setConfirmState(null)
+        void executeBulkDelete(matItems, 'materi PDF')
+      },
+    })
+  }
+
   function handleCleanOrphans() {
     const orphans = enrichedItems.filter((i) => i.category === 'orphan')
     if (orphans.length === 0 || bulkBusy) return
@@ -348,29 +610,9 @@ export default function StoragePage({
       message: `Hapus permanen ${orphans.length} berkas yatim (${formatBytes(summary.orphanBytes)}) yang sudah tidak terhubung ke materi, tugas, maupun pengumpulan?`,
       confirmText: 'Bersihkan Sekarang',
       danger: true,
-      onConfirm: async () => {
+      onConfirm: () => {
         setConfirmState(null)
-        setBulkBusy(true)
-        try {
-          const matPaths = orphans.filter((o) => o.bucket_id === 'materials').map((o) => o.file_path)
-          const subPaths = orphans.filter((o) => o.bucket_id === 'submissions').map((o) => o.file_path)
-
-          if (matPaths.length > 0) {
-            const { error: e1 } = await supabase.storage.from('materials').remove(matPaths)
-            if (e1) throw e1
-          }
-          if (subPaths.length > 0) {
-            const { error: e2 } = await supabase.storage.from('submissions').remove(subPaths)
-            if (e2) throw e2
-          }
-
-          toastSuccess(`${orphans.length} berkas yatim berhasil dibersihkan.`)
-          await loadStorageObjects()
-        } catch (err) {
-          toastError(err instanceof Error ? err.message : 'Gagal membersihkan berkas yatim.')
-        } finally {
-          setBulkBusy(false)
-        }
+        void executeBulkDelete(orphans, 'berkas yatim')
       },
     })
   }
@@ -386,30 +628,9 @@ export default function StoragePage({
       message: `Hapus ${graded.length} berkas tugas santri yang SUDAH DINILAI (${formatBytes(summary.gradedSubBytes)}) untuk mengosongkan Storage?\n\nCatatan: Nilai dan umpan balik santri tetap aman di database.`,
       confirmText: 'Hapus Berkas',
       danger: true,
-      onConfirm: async () => {
+      onConfirm: () => {
         setConfirmState(null)
-        setBulkBusy(true)
-        try {
-          const paths = graded.map((g) => g.file_path)
-          const { error: rmErr } = await supabase.storage.from('submissions').remove(paths)
-          if (rmErr) throw rmErr
-
-          for (const item of graded) {
-            if (!item.submission) continue
-            const oldName = item.submission.file_name || extractShortFileName(item.file_path)
-            await markSubmissionFileDeleted(item.submission.id, oldName)
-          }
-
-          toastSuccess(`${graded.length} berkas tugas yang sudah dinilai berhasil dibersihkan.`)
-          reload()
-          await loadStorageObjects()
-        } catch (err) {
-          toastError(
-            err instanceof Error ? err.message : 'Gagal membersihkan berkas tugas yang sudah dinilai.'
-          )
-        } finally {
-          setBulkBusy(false)
-        }
+        void executeBulkDelete(graded, 'berkas tugas sudah dinilai')
       },
     })
   }
@@ -425,7 +646,7 @@ export default function StoragePage({
     <>
       <PageHead
         title="Manajemen Storage"
-        text="Pantau penggunaan kapasitas 1 GB Supabase Storage dan bersihkan berkas lama."
+        text="Pantau kapasitas 1 GB Supabase Storage, filter file besar/lama, dan hapus banyak berkas sekaligus."
         action={
           <button type="button" disabled={loading || bulkBusy} onClick={loadStorageObjects}>
             {loading ? 'Memuat...' : '↻ Segarkan'}
@@ -467,7 +688,7 @@ export default function StoragePage({
           />
         </div>
 
-        {(summary.orphanCount > 0 || summary.gradedSubCount > 0) && (
+        {(summary.materialOnlyCount > 0 || summary.orphanCount > 0 || summary.gradedSubCount > 0) && (
           <div className="storage-quota-actions">
             {summary.orphanCount > 0 && (
               <button
@@ -491,6 +712,19 @@ export default function StoragePage({
                 {bulkBusy
                   ? 'Membersihkan...'
                   : `🗑️ Hapus Berkas Tugas Sudah Dinilai (${summary.gradedSubCount} file · ${formatBytes(summary.gradedSubBytes)})`}
+              </button>
+            )}
+
+            {summary.materialOnlyCount > 0 && (
+              <button
+                type="button"
+                className="danger"
+                disabled={bulkBusy}
+                onClick={handleDeleteAllMaterials}
+              >
+                {bulkBusy
+                  ? 'Menghapus...'
+                  : `🗑️ Hapus Semua Materi PDF (${summary.materialOnlyCount} file · ${formatBytes(summary.materialOnlyBytes)})`}
               </button>
             )}
           </div>
@@ -518,7 +752,7 @@ export default function StoragePage({
       </div>
 
       {/* Filter & Urutkan */}
-      <div className="filters">
+      <div className="filters storage-filters-grid">
         <input
           placeholder="Cari nama berkas, materi, tugas, atau santri..."
           value={search}
@@ -535,6 +769,26 @@ export default function StoragePage({
           <option value="orphan">Berkas Yatim (Tidak Terpakai)</option>
         </select>
         <select
+          value={sizeFilter}
+          aria-label="Filter ukuran minimum"
+          onChange={(e) => setSizeFilter(e.target.value as MinSizeFilter)}
+        >
+          <option value="all">Semua ukuran</option>
+          <option value="1mb">Ukuran ≥ 1 MB</option>
+          <option value="3mb">Ukuran ≥ 3 MB</option>
+          <option value="5mb">Ukuran ≥ 5 MB</option>
+        </select>
+        <select
+          value={ageFilter}
+          aria-label="Filter usia berkas"
+          onChange={(e) => setAgeFilter(e.target.value as MinAgeFilter)}
+        >
+          <option value="all">Semua usia</option>
+          <option value="30d">Lebih dari 30 hari</option>
+          <option value="90d">Lebih dari 90 hari</option>
+          <option value="180d">Lebih dari 180 hari</option>
+        </select>
+        <select
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as 'size_desc' | 'newest' | 'oldest')}
         >
@@ -544,53 +798,111 @@ export default function StoragePage({
         </select>
       </div>
 
+      {/* Bar Pilih Semua & Aksi Hapus Massal */}
+      {filteredItems.length > 0 && (
+        <div className={`storage-bulk-bar ${selectedItems.length > 0 ? 'has-selection' : ''}`}>
+          <label className="storage-select-all">
+            <input
+              type="checkbox"
+              checked={allVisibleSelected}
+              disabled={bulkBusy}
+              onChange={toggleSelectAllVisible}
+            />
+            <span>
+              {allVisibleSelected
+                ? `Batalkan semua hasil filter (${filteredItems.length})`
+                : `Pilih semua yang ditampilkan (${filteredItems.length})`}
+            </span>
+          </label>
+
+          {selectedItems.length > 0 && (
+            <div className="storage-bulk-actions">
+              <span className="storage-bulk-summary">
+                <b>{selectedItems.length} berkas dipilih</b> · {formatBytes(selectedTotalBytes)}
+              </span>
+              <button
+                type="button"
+                className="ghost"
+                disabled={bulkBusy}
+                onClick={clearSelection}
+              >
+                Batal Pilih
+              </button>
+              <button
+                type="button"
+                className="danger"
+                disabled={bulkBusy}
+                onClick={handleDeleteSelected}
+              >
+                {bulkBusy ? 'Menghapus...' : `Hapus Terpilih (${selectedItems.length})`}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {loading ? (
         <p>Memuat daftar berkas di Storage...</p>
       ) : filteredItems.length === 0 ? (
         <Empty text="Tidak ada berkas yang cocok dengan filter." />
       ) : (
         <div className="list">
-          {filteredItems.map((item) => (
-            <article className="list-item" key={item.id}>
-              <div>
-                <span
-                  className={
-                    item.category === 'orphan'
-                      ? 'status pending'
-                      : item.category === 'submission'
-                        ? 'status graded'
-                        : 'pill'
-                  }
-                >
-                  {item.statusBadge}
-                </span>
-                <h3>{item.displayName}</h3>
-                <p>{item.contextLabel}</p>
-                <small>
-                  Ukuran: <b>{formatBytes(item.size_bytes)}</b> · Diunggah:{' '}
-                  {item.created_at ? date(item.created_at) : '-'}
-                </small>
-              </div>
+          {filteredItems.map((item) => {
+            const isSelected = selectedIds.has(item.id)
+            return (
+              <article
+                className={`list-item storage-list-item ${isSelected ? 'is-selected' : ''}`}
+                key={item.id}
+              >
+                <label className="storage-item-check" aria-label={`Pilih ${item.displayName}`}>
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    disabled={bulkBusy || busyId === item.id}
+                    onChange={() => toggleSelectItem(item.id)}
+                  />
+                </label>
 
-              <div className="actions">
-                <button
-                  type="button"
-                  disabled={busyId === item.id}
-                  onClick={() => handleOpen(item)}
-                >
-                  {busyId === item.id ? 'Membuka...' : 'Buka'}
-                </button>
-                <button
-                  type="button"
-                  className="danger"
-                  disabled={busyId === item.id || bulkBusy}
-                  onClick={() => handleDeleteSingle(item)}
-                >
-                  Hapus
-                </button>
-              </div>
-            </article>
-          ))}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <span
+                    className={
+                      item.category === 'orphan'
+                        ? 'status pending'
+                        : item.category === 'submission'
+                          ? 'status graded'
+                          : 'pill'
+                    }
+                  >
+                    {item.statusBadge}
+                  </span>
+                  <h3>{item.displayName}</h3>
+                  <p>{item.contextLabel}</p>
+                  <small>
+                    Ukuran: <b>{formatBytes(item.size_bytes)}</b> · Diunggah:{' '}
+                    {item.created_at ? date(item.created_at) : '-'}
+                  </small>
+                </div>
+
+                <div className="actions">
+                  <button
+                    type="button"
+                    disabled={busyId === item.id || bulkBusy}
+                    onClick={() => handleOpen(item)}
+                  >
+                    {busyId === item.id ? 'Membuka...' : 'Buka'}
+                  </button>
+                  <button
+                    type="button"
+                    className="danger"
+                    disabled={busyId === item.id || bulkBusy}
+                    onClick={() => handleDeleteSingle(item)}
+                  >
+                    Hapus
+                  </button>
+                </div>
+              </article>
+            )
+          })}
         </div>
       )}
 
@@ -615,4 +927,3 @@ export default function StoragePage({
     </>
   )
 }
-

@@ -4979,3 +4979,89 @@ body[data-video-focus='true'] .content {
     grid-template-columns: 1fr;
   }
 }
+
+/* Manajemen Storage — Multi-Select & Hapus Massal */
+.storage-filters-grid {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.5fr) repeat(4, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+.storage-bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.storage-bulk-bar.has-selection {
+  border-color: rgba(4, 120, 87, 0.4);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.storage-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.storage-select-all input[type='checkbox'],
+.storage-item-check input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.storage-bulk-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.storage-bulk-summary {
+  font-size: 0.84rem;
+  color: var(--text);
+}
+
+.storage-list-item {
+  align-items: flex-start;
+}
+
+.storage-list-item.is-selected {
+  border-color: var(--accent);
+  background: rgba(16, 185, 129, 0.06);
+}
+
+.storage-item-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 4px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+@media (max-width: 1024px) {
+  .storage-filters-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .storage-filters-grid {
+    grid-template-columns: 1fr;
+  }
+}
