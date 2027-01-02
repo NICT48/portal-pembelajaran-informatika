@@ -4873,8 +4873,28 @@ body[data-video-focus='true'] .content {
 
 .semester-year-select {
   width: auto;
-  min-width: 128px;
+  min-width: 136px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-sm);
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 13px;
   font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.semester-year-select:hover {
+  border-color: var(--accent);
+}
+
+.semester-year-select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .meeting-badge {
@@ -5064,4 +5084,101 @@ body[data-video-focus='true'] .content {
   .storage-filters-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Penyelarasan tema tombol & dropdown di luar .actions/.filters */
+.storage-quota-actions button,
+.storage-bulk-actions button,
+.class-meeting-stepper button,
+.page-head .actions button,
+.video-player-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 13px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, opacity 0.16s ease;
+}
+
+.storage-quota-actions button:hover:not(:disabled),
+.storage-bulk-actions button:hover:not(:disabled),
+.class-meeting-stepper button:hover:not(:disabled),
+.page-head .actions button:hover:not(:disabled),
+.video-player-actions button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+.storage-quota-actions button:disabled,
+.storage-bulk-actions button:disabled,
+.class-meeting-stepper button:disabled,
+.page-head .actions button:disabled,
+.video-player-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.storage-quota-actions button.danger,
+.storage-bulk-actions button.danger {
+  background: var(--surface);
+  border-color: #FECACA;
+  color: #DC2626;
+}
+
+.storage-quota-actions button.danger:hover:not(:disabled),
+.storage-bulk-actions button.danger:hover:not(:disabled) {
+  background: #FEF2F2;
+  border-color: #FCA5A5;
+  color: #B91C1C;
+}
+
+[data-theme='dark'] .storage-quota-actions button.danger,
+[data-theme='dark'] .storage-bulk-actions button.danger {
+  border-color: #5C2227;
+  color: #F87171;
+}
+
+[data-theme='dark'] .storage-quota-actions button.danger:hover:not(:disabled),
+[data-theme='dark'] .storage-bulk-actions button.danger:hover:not(:disabled) {
+  background: #291416;
+}
+
+.storage-bulk-actions button.ghost,
+.class-meeting-stepper button.ghost,
+.video-player-actions button.ghost {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--text-muted);
+}
+
+.storage-bulk-actions button.ghost:hover:not(:disabled),
+.class-meeting-stepper button.ghost:hover:not(:disabled),
+.video-player-actions button.ghost:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+  border-color: var(--border-input);
+}
+
+.class-meeting-stepper button {
+  min-width: 34px;
+  padding: 6px 10px;
+}
+
+.video-player-actions button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.video-player-actions button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
