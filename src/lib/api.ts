@@ -5,6 +5,7 @@ import type {
   ClassRoom,
   Material,
   Profile,
+  Semester,
   Submission,
   SubmissionMode,
   SubmissionType,
@@ -51,6 +52,18 @@ export async function createClass(values: Partial<ClassRoom>) {
   if (error) throw error
 }
 
+export async function updateClassMeetingProgress(
+  classId: string,
+  values: {
+    active_semester?: Semester
+    active_academic_year?: string
+    active_meeting?: number
+  }
+) {
+  const { error } = await supabase.from('classes').update(values).eq('id', classId)
+  if (error) throw error
+}
+
 export async function listMaterials() {
   const { data, error } = await supabase
     .from('materials')
@@ -67,6 +80,10 @@ export async function createMaterial(args: {
   classIds: string[]
   file?: File | null
   videoUrl?: string | null
+  semester?: Semester
+  academicYear?: string
+  meetingNumber?: number
+  unlockOverride?: boolean
   teacherId: string
 }) {
   const cleanVideoUrl = (args.videoUrl || '').trim() || null
@@ -88,6 +105,10 @@ export async function createMaterial(args: {
       chapter: args.chapter,
       description: args.description,
       video_url: cleanVideoUrl,
+      semester: args.semester || 'genap',
+      academic_year: (args.academicYear || '2026/2027').trim() || '2026/2027',
+      meeting_number: Math.min(30, Math.max(1, Math.floor(args.meetingNumber || 1))),
+      unlock_override: Boolean(args.unlockOverride),
       teacher_id: args.teacherId,
     })
     .select()
@@ -124,12 +145,20 @@ export async function updateMaterial(args: {
   description: string
   classIds: string[]
   videoUrl?: string | null
+  semester?: Semester
+  academicYear?: string
+  meetingNumber?: number
+  unlockOverride?: boolean
 }) {
   const payload: {
     title: string
     chapter: string
     description: string
     video_url?: string | null
+    semester?: Semester
+    academic_year?: string
+    meeting_number?: number
+    unlock_override?: boolean
   } = {
     title: args.title,
     chapter: args.chapter,
@@ -137,6 +166,18 @@ export async function updateMaterial(args: {
   }
   if (args.videoUrl !== undefined) {
     payload.video_url = (args.videoUrl || '').trim() || null
+  }
+  if (args.semester !== undefined) {
+    payload.semester = args.semester
+  }
+  if (args.academicYear !== undefined) {
+    payload.academic_year = args.academicYear.trim() || '2026/2027'
+  }
+  if (args.meetingNumber !== undefined) {
+    payload.meeting_number = Math.min(30, Math.max(1, Math.floor(args.meetingNumber)))
+  }
+  if (args.unlockOverride !== undefined) {
+    payload.unlock_override = Boolean(args.unlockOverride)
   }
   const { error } = await supabase
     .from('materials')

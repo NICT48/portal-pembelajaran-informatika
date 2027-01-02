@@ -1,5 +1,8 @@
-import type { Material } from '../../lib/types'
-import type { ReadingStatus } from '../../lib/readingProgress'
+import type { ClassRoom, Material, Semester } from '../../lib/types'
+import type { ReadingProgress, ReadingStatus } from '../../lib/readingProgress'
+
+export const DEFAULT_SEMESTER: Semester = 'genap'
+export const DEFAULT_ACADEMIC_YEAR = '2026/2027'
 
 export function parseChapterLabel(rawName: string, index: number) {
   const trimmed = rawName.trim()
@@ -50,6 +53,92 @@ export const STUDENT_FILTER_TABS: { key: 'all' | ReadingStatus; label: string }[
   { key: 'reading', label: 'Sedang Dibaca' },
   { key: 'completed', label: 'Selesai' },
 ]
+
+export function getMaterialSemester(m: Material): Semester {
+  return m.semester === 'ganjil' ? 'ganjil' : 'genap'
+}
+
+export function getMaterialAcademicYear(m: Material): string {
+  const yr = (m.academic_year || '').trim()
+  return yr || DEFAULT_ACADEMIC_YEAR
+}
+
+export function getMaterialMeetingNumber(m: Material): number {
+  const n = Number(m.meeting_number)
+  if (Number.isFinite(n) && n >= 1) return Math.min(30, Math.floor(n))
+  return 1
+}
+
+export function formatSemesterLabel(semester: Semester): string {
+  return semester === 'ganjil' ? 'Semester Ganjil' : 'Semester Genap'
+}
+
+export function formatMeetingBadge(meetingNumber: number): string {
+  return `P${meetingNumber}`
+}
+
+export type MaterialAccessResult = {
+  unlocked: boolean
+  reason: string
+}
+
+/**
+ * Evaluasi akses Opsi C (Hybrid):
+ * - Jika unlock_override aktif -> selalu terbuka.
+ * - Syarat 1 (Guru): meeting_number <= classRoom.active_meeting (jika kelas memiliki active_meeting).
+ * - Syarat 2 (Progres Siswa): semua materi di pertemuan sebelumnya (yang terdekat < meeting_number) sudah berstatus 'completed'.
+ */
+export function evaluateMaterialAccess(
+  material: Material,
+  classRoom: ClassRoom | null | undefined,
+  semesterMaterials: Material[],
+  readingProgressMap: Map<string, ReadingProgress>
+): MaterialAccessResult {
+  if (material.unlock_override) {
+    return { unlocked: true, reason: '' }
+  }
+
+  const meeting = getMaterialMeetingNumber(material)
+
+  // Syarat 1: Batas pertemuan aktif yang dibuka Guru untuk kelas ini
+  const classActiveMeeting =
+    typeof classRoom?.active_meeting === 'number' && classRoom.active_meeting >= 1
+      ? classRoom.active_meeting
+      : null
+
+  if (classActiveMeeting !== null && meeting > classActiveMeeting) {
+    return {
+      unlocked: false,
+      reason: `Belum dibuka Guru (Pertemuan ${meeting})`,
+    }
+  }
+
+  // Syarat 2: Pertemuan sebelumnya harus selesai dipelajari oleh siswa
+  if (meeting > 1) {
+    const earlierMeetings = semesterMaterials
+      .filter((item) => item.id !== material.id)
+      .map((item) => getMaterialMeetingNumber(item))
+      .filter((n) => n < meeting)
+
+    if (earlierMeetings.length > 0) {
+      const prevMeeting = Math.max(...earlierMeetings)
+      const prevItems = semesterMaterials.filter(
+        (item) => getMaterialMeetingNumber(item) === prevMeeting
+      )
+      const prevCompleted = prevItems.every(
+        (item) => readingProgressMap.get(item.id)?.status === 'completed'
+      )
+      if (!prevCompleted) {
+        return {
+          unlocked: false,
+          reason: `Selesaikan Pertemuan ${prevMeeting} terlebih dahulu`,
+        }
+      }
+    }
+  }
+
+  return { unlocked: true, reason: '' }
+}
 
 const YT_ID_RE = /^[a-zA-Z0-9_-]{11}$/
 

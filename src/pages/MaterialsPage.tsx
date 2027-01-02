@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ClassRoom, Material, Profile } from '../lib/types'
-import { createMaterial, deleteMaterial, signedUrl, updateMaterial } from '../lib/api'
+import type { ClassRoom, Material, Profile, Semester } from '../lib/types'
+import { createMaterial, deleteMaterial, signedUrl, updateClassMeetingProgress, updateMaterial } from '../lib/api'
 import { downloadCsvFile, fmt, formatDateTime, toTimestamp } from '../lib/format'
 import { Empty, Field, Modal, PageHead } from '../components/UI'
 import { ConfirmDialog } from '../components/Toast'
@@ -20,7 +20,15 @@ const MaterialPdfReader = lazy(() => import('../components/MaterialPdfReader'))
 const MaterialVideoPlayer = lazy(() => import('../components/MaterialVideoPlayer'))
 
 import {
+  DEFAULT_ACADEMIC_YEAR,
+  DEFAULT_SEMESTER,
   NEW_CHAPTER_VALUE,
+  evaluateMaterialAccess,
+  formatMeetingBadge,
+  formatSemesterLabel,
+  getMaterialAcademicYear,
+  getMaterialMeetingNumber,
+  getMaterialSemester,
   STUDENT_FILTER_TABS,
   URL_CACHE_TTL_MS,
   extractYouTubeId,
@@ -70,6 +78,19 @@ export default function MaterialsPage({
   const [teacherClassFilter, setTeacherClassFilter] = useState('all')
   const [collapsedChapters, setCollapsedChapters] = useState<Record<string, boolean>>({})
 
+  // Filter Semester & Tahun Ajaran (Ganjil/Genap — masing-masing mulai dari P1)
+  const studentClassRoom = useMemo(
+    () => classes.find((c) => c.id === profile.class_id) || profile.classes || null,
+    [classes, profile.class_id, profile.classes]
+  )
+  const [selectedSemester, setSelectedSemester] = useState<Semester>(
+    () => studentClassRoom?.active_semester || DEFAULT_SEMESTER
+  )
+  const [selectedAcademicYear, setSelectedAcademicYear] = useState<string>(
+    () => studentClassRoom?.active_academic_year || DEFAULT_ACADEMIC_YEAR
+  )
+  const [updatingMeetingClassId, setUpdatingMeetingClassId] = useState<string | null>(null)
+
   // State Form Upload Materi (Guru)
   const [uploadChapterSelect, setUploadChapterSelect] = useState<string>('')
   const [uploadNewChapter, setUploadNewChapter] = useState('')
@@ -78,6 +99,10 @@ export default function MaterialsPage({
   const [uploadClassIds, setUploadClassIds] = useState<string[]>([])
   const [uploadFile, setUploadFile] = useState<File | null>(null)
   const [uploadVideoUrl, setUploadVideoUrl] = useState('')
+  const [uploadSemester, setUploadSemester] = useState<Semester>(DEFAULT_SEMESTER)
+  const [uploadAcademicYear, setUploadAcademicYear] = useState(DEFAULT_ACADEMIC_YEAR)
+  const [uploadMeetingNumber, setUploadMeetingNumber] = useState(1)
+  const [uploadUnlockOverride, setUploadUnlockOverride] = useState(false)
 
   // State Modal Edit Sub Bab / Bab (Guru)
   const [editTarget, setEditTarget] = useState<Material | null>(null)
@@ -87,6 +112,10 @@ export default function MaterialsPage({
   const [editDescription, setEditDescription] = useState('')
   const [editClassIds, setEditClassIds] = useState<string[]>([])
   const [editVideoUrl, setEditVideoUrl] = useState('')
+  const [editSemester, setEditSemester] = useState<Semester>(DEFAULT_SEMESTER)
+  const [editAcademicYear, setEditAcademicYear] = useState(DEFAULT_ACADEMIC_YEAR)
+  const [editMeetingNumber, setEditMeetingNumber] = useState(1)
+  const [editUnlockOverride, setEditUnlockOverride] = useState(false)
   const [editBusy, setEditBusy] = useState(false)
 
   const urlCacheRef = useRef<UrlCacheMap>(new Map())
@@ -188,7 +217,27 @@ export default function MaterialsPage({
   const [detailsError, setDetailsError] = useState('')
   const [summaryStatusFilter, setSummaryStatusFilter] = useState<'all' | ReadingStatus>('all')
 
-  // Kelompokkan seluruh materi berdasarkan Bab dan urutkan secara alami (Bab 1, 2, ... & Sub Bab A, B, ...)
+  const academicYearOptions = useMemo(() => {
+    const years = new Set<string>([DEFAULT_ACADEMIC_YEAR, selectedAcademicYear])
+    for (const c of classes) {
+      if (c.active_academic_year?.trim()) years.add(c.active_academic_year.trim())
+    }
+    for (const m of semesterMaterials) {
+      years.add(getMaterialAcademicYear(m))
+    }
+    return [...years].sort((a, b) => b.localeCompare(a))
+  }, [classes, materials, selectedAcademicYear])
+
+  // Materi pada semester & tahun ajaran terpilih (tiap semester dimulai dari Pertemuan 1)
+  const semesterMaterials = useMemo(() => {
+    return materials.filter(
+      (m) =>
+        getMaterialSemester(m) === selectedSemester &&
+        getMaterialAcademicYear(m) === selectedAcademicYear
+    )
+  }, [materials, selectedSemester, selectedAcademicYear])
+
+  // Kelompokkan materi semester terpilih berdasarkan Bab, urutkan berdasarkan P1, P2, P3...
   const chapterGroups = useMemo<ChapterGroup[]>(() => {
     const collator = new Intl.Collator('id', { numeric: true, sensitivity: 'base' })
     const map = new Map<string, Material[]>()
@@ -205,6 +254,9 @@ export default function MaterialsPage({
       const sortedItems = items
         .map((item) => ({ item, createdMs: toTimestamp(item.created_at) }))
         .sort((a, b) => {
+          const meetingDiff =
+            getMaterialMeetingNumber(a.item) - getMaterialMeetingNumber(b.item)
+          if (meetingDiff !== 0) return meetingDiff
           const titleDiff = collator.compare(a.item.title || '', b.item.title || '')
           if (titleDiff !== 0) return titleDiff
           return a.createdMs - b.createdMs
@@ -238,7 +290,7 @@ export default function MaterialsPage({
       if (b.name === 'Materi Umum' && a.name !== 'Materi Umum') return -1
       return collator.compare(a.name, b.name)
     })
-  }, [materials, classes])
+  }, [semesterMaterials, classes])
 
   const readingProgressMap = useMemo(() => {
     const map = new Map<string, ReadingProgress>()
@@ -429,10 +481,19 @@ export default function MaterialsPage({
       setUploadNewChapter('')
     }
 
+    const suggestedMeeting =
+      semesterMaterials.length > 0
+        ? Math.min(30, Math.max(...semesterMaterials.map((item) => getMaterialMeetingNumber(item))) + 1)
+        : 1
+
     setUploadTitle('')
     setUploadDescription('')
     setUploadFile(null)
     setUploadVideoUrl('')
+    setUploadSemester(selectedSemester)
+    setUploadAcademicYear(selectedAcademicYear)
+    setUploadMeetingNumber(suggestedMeeting)
+    setUploadUnlockOverride(false)
     pushOverlayHistory('upload')
     setOpen(true)
   }
@@ -486,6 +547,10 @@ export default function MaterialsPage({
         classIds: uploadClassIds,
         file: uploadFile,
         videoUrl: trimmedVideo || null,
+        semester: uploadSemester,
+        academicYear: uploadAcademicYear,
+        meetingNumber: uploadMeetingNumber,
+        unlockOverride: uploadUnlockOverride,
         teacherId: profile.id,
       })
       closeOverlay('upload')
@@ -513,6 +578,10 @@ export default function MaterialsPage({
     setEditDescription(m.description || '')
     setEditClassIds((m.material_targets || []).map((t) => t.class_id))
     setEditVideoUrl(m.video_url || '')
+    setEditSemester(getMaterialSemester(m))
+    setEditAcademicYear(getMaterialAcademicYear(m))
+    setEditMeetingNumber(getMaterialMeetingNumber(m))
+    setEditUnlockOverride(Boolean(m.unlock_override))
     setEditTarget(m)
     pushOverlayHistory('edit')
   }
@@ -558,6 +627,10 @@ export default function MaterialsPage({
         description: editDescription.trim(),
         classIds: editClassIds,
         videoUrl: trimmedEditVideo || null,
+        semester: editSemester,
+        academicYear: editAcademicYear,
+        meetingNumber: editMeetingNumber,
+        unlockOverride: editUnlockOverride,
       })
       closeOverlay('edit')
       toastSuccess('Perubahan Bab & sub bab berhasil disimpan.')
@@ -796,10 +869,40 @@ export default function MaterialsPage({
     }
   }
 
+  const selectedTeacherClass = useMemo(
+    () => (teacherClassFilter !== 'all' ? classes.find((c) => c.id === teacherClassFilter) || null : null),
+    [classes, teacherClassFilter]
+  )
+
+  async function handleChangeClassActiveMeeting(cls: ClassRoom, nextMeeting: number) {
+    const clamped = Math.min(30, Math.max(1, Math.floor(nextMeeting)))
+    setUpdatingMeetingClassId(cls.id)
+    try {
+      await updateClassMeetingProgress(cls.id, {
+        active_semester: selectedSemester,
+        active_academic_year: selectedAcademicYear,
+        active_meeting: clamped,
+      })
+      toastSuccess(
+        clamped >= 30
+          ? `Seluruh pertemuan ${cls.name} dibuka (${formatSemesterLabel(selectedSemester)}).`
+          : `Pertemuan aktif ${cls.name} diperbarui ke ${formatMeetingBadge(clamped)}.`
+      )
+      reload()
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Gagal memperbarui progres pertemuan kelas.')
+    } finally {
+      setUpdatingMeetingClassId(null)
+    }
+  }
+
   // Helper render kartu sub-bab untuk Santri
-  function renderStudentSubChapterCard(m: Material, subIndex: number, showChapterPill = false) {
+  function renderStudentSubChapterCard(m: Material, _subIndex: number, showChapterPill = false) {
     const isOpening = openingId === m.id
     const myProg = readingProgressMap.get(m.id)
+    const meetingNum = getMaterialMeetingNumber(m)
+    const access = evaluateMaterialAccess(m, studentClassRoom, semesterMaterials, readingProgressMap)
+    const isLocked = !access.unlocked
     const pct =
       myProg?.status === 'completed'
         ? 100
@@ -821,7 +924,7 @@ export default function MaterialsPage({
           : '📖 Baca Materi'
 
     return (
-      <article className="list-item" key={m.id}>
+      <article className={`list-item ${isLocked ? 'material-card-locked' : ''}`} key={m.id}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div
             style={{
@@ -832,21 +935,29 @@ export default function MaterialsPage({
               marginBottom: '6px',
             }}
           >
-            <span className="subchapter-num">{String(subIndex + 1).padStart(2, '0')}</span>
+            <span className="meeting-badge">{formatMeetingBadge(meetingNum)}</span>
             {m.file_path && <span className="pdf-tag">PDF</span>}
             {extractYouTubeId(m.video_url) && <span className="video-tag">VIDEO</span>}
             {showChapterPill && <span className="pill">{m.chapter || 'Materi'}</span>}
-            <ReadingStatusBadge progress={myProg} />
+            {isLocked ? (
+              <span className="lock-tag">🔒 Terkunci</span>
+            ) : (
+              <ReadingStatusBadge progress={myProg} />
+            )}
           </div>
 
           <h3>{m.title}</h3>
           {m.description && <p style={{ margin: '4px 0 8px' }}>{m.description}</p>}
-          <small>
-            {m.file_path
-              ? `${m.file_name} · ${m.file_size ? fmt(Math.round(m.file_size / 1024)) + ' KB' : '-'}`
-              : 'Video Pembelajaran YouTube (16:9)'}
-            {m.file_path && extractYouTubeId(m.video_url) ? ' · Tersedia Video' : ''}
-          </small>
+          {isLocked ? (
+            <small className="lock-reason-text">🔒 {access.reason}</small>
+          ) : (
+            <small>
+              {m.file_path
+                ? `${m.file_name} · ${m.file_size ? fmt(Math.round(m.file_size / 1024)) + ' KB' : '-'}`
+                : 'Video Pembelajaran YouTube (16:9)'}
+              {m.file_path && extractYouTubeId(m.video_url) ? ' · Tersedia Video' : ''}
+            </small>
+          )}
 
           <div className="card-progress-wrap" style={{ maxWidth: '460px' }}>
             <div className="card-progress-meta">
@@ -863,26 +974,37 @@ export default function MaterialsPage({
         </div>
 
         <div className="actions" style={{ marginTop: 0, paddingTop: 0, flexShrink: 0 }}>
-          <button
-            className="primary"
-            disabled={isOpening}
-            onMouseEnter={() => {
-              if (m.file_path) getOrFetchSignedUrl(m.file_path).catch(() => {})
-            }}
-            onClick={() => handleStudentOpenMaterial(m)}
-          >
-            {getMaterialFormatLabel(m) === 'PDF + Video'
-              ? 'Pilih PDF / Video'
-              : getMaterialFormatLabel(m) === 'Video'
-                ? '▶ Tonton Video'
-                : ctaLabel}
-          </button>
+          {isLocked ? (
+            <button type="button" className="ghost" disabled title={access.reason}>
+              🔒 Terkunci
+            </button>
+          ) : (
+            <button
+              className="primary"
+              disabled={isOpening}
+              onMouseEnter={() => {
+                if (m.file_path) getOrFetchSignedUrl(m.file_path).catch(() => {})
+              }}
+              onClick={() => handleStudentOpenMaterial(m)}
+            >
+              {getMaterialFormatLabel(m) === 'PDF + Video'
+                ? 'Pilih PDF / Video'
+                : getMaterialFormatLabel(m) === 'Video'
+                  ? '▶ Tonton Video'
+                  : ctaLabel}
+            </button>
+          )}
         </div>
       </article>
     )
   }
 
   function handleStudentOpenMaterial(m: Material) {
+    const access = evaluateMaterialAccess(m, studentClassRoom, semesterMaterials, readingProgressMap)
+    if (!access.unlocked) {
+      toastError(access.reason)
+      return
+    }
     const hasPdf = Boolean(m.file_path)
     const hasVideo = Boolean(extractYouTubeId(m.video_url))
     if (hasPdf && hasVideo) {
@@ -899,7 +1021,7 @@ export default function MaterialsPage({
   }
 
   // Helper render kartu sub-bab untuk Guru
-  function renderTeacherSubChapterCard(m: Material, subIndex: number) {
+  function renderTeacherSubChapterCard(m: Material, _subIndex: number) {
     const matSummaries = summaries.filter((s) => s.material_id === m.id)
     const totalCompleted = matSummaries.reduce((sum, s) => sum + s.completed_students, 0)
     const totalReading = matSummaries.reduce((sum, s) => sum + s.reading_students, 0)
@@ -924,7 +1046,8 @@ export default function MaterialsPage({
               marginBottom: '6px',
             }}
           >
-            <span className="subchapter-num">{String(subIndex + 1).padStart(2, '0')}</span>
+            <span className="meeting-badge">{formatMeetingBadge(getMaterialMeetingNumber(m))}</span>
+            {m.unlock_override && <span className="pill">Terbuka Langsung</span>}
             {m.file_path && <span className="pdf-tag">PDF</span>}
             {extractYouTubeId(m.video_url) && <span className="video-tag">VIDEO</span>}
             {targetNames.map((cname) => (
@@ -1093,8 +1216,47 @@ export default function MaterialsPage({
         }
       />
 
-      {materials.length === 0 ? (
-        <Empty text="Belum ada materi untuk kelas ini." />
+      <div className="semester-tabs-bar">
+        <div className="semester-tabs" role="tablist" aria-label="Pilih Semester">
+          {(['ganjil', 'genap'] as Semester[]).map((sem) => {
+            const active = selectedSemester === sem
+            return (
+              <button
+                key={sem}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`semester-tab-btn ${active ? 'active' : ''}`}
+                onClick={() => {
+                  setSelectedSemester(sem)
+                  setSelectedChapter(null)
+                }}
+              >
+                {formatSemesterLabel(sem)}
+              </button>
+            )
+          })}
+        </div>
+
+        <select
+          className="semester-year-select"
+          value={selectedAcademicYear}
+          aria-label="Tahun Ajaran"
+          onChange={(e) => {
+            setSelectedAcademicYear(e.target.value)
+            setSelectedChapter(null)
+          }}
+        >
+          {academicYearOptions.map((yr) => (
+            <option key={yr} value={yr}>
+              TA {yr}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {semesterMaterials.length === 0 && profile.role === 'student' ? (
+        <Empty text={`Belum ada materi untuk ${formatSemesterLabel(selectedSemester)} TA ${selectedAcademicYear}.`} />
       ) : profile.role === 'student' ? (
         /* ==================== TAMPILAN PESERTA DIDIK (BAB -> SUB BAB) ==================== */
         activeChapterGroup ? (
@@ -1385,6 +1547,60 @@ export default function MaterialsPage({
             </button>
           </div>
 
+          {selectedTeacherClass && (
+            <div className="class-meeting-bar">
+              <div>
+                <strong>Pertemuan Aktif · {selectedTeacherClass.name}</strong>
+                <small>
+                  {formatSemesterLabel(selectedSemester)} TA {selectedAcademicYear} · Santri dapat membuka materi hingga{' '}
+                  <b>{selectedTeacherClass.active_meeting && selectedTeacherClass.active_meeting >= 30 ? 'Semua Pertemuan' : formatMeetingBadge(selectedTeacherClass.active_meeting || 1)}</b>{' '}
+                  (wajib menuntaskan pertemuan sebelumnya).
+                </small>
+              </div>
+              <div className="class-meeting-stepper">
+                <button
+                  type="button"
+                  disabled={updatingMeetingClassId === selectedTeacherClass.id || (selectedTeacherClass.active_meeting || 1) <= 1}
+                  onClick={() =>
+                    handleChangeClassActiveMeeting(
+                      selectedTeacherClass,
+                      (selectedTeacherClass.active_meeting || 1) - 1
+                    )
+                  }
+                  aria-label="Kurangi pertemuan aktif"
+                >
+                  −
+                </button>
+                <span className="class-meeting-current">
+                  {selectedTeacherClass.active_meeting && selectedTeacherClass.active_meeting >= 30
+                    ? 'Semua'
+                    : formatMeetingBadge(selectedTeacherClass.active_meeting || 1)}
+                </span>
+                <button
+                  type="button"
+                  disabled={updatingMeetingClassId === selectedTeacherClass.id || (selectedTeacherClass.active_meeting || 1) >= 30}
+                  onClick={() =>
+                    handleChangeClassActiveMeeting(
+                      selectedTeacherClass,
+                      (selectedTeacherClass.active_meeting || 1) + 1
+                    )
+                  }
+                  aria-label="Tambah pertemuan aktif"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  className="ghost"
+                  disabled={updatingMeetingClassId === selectedTeacherClass.id || (selectedTeacherClass.active_meeting || 1) >= 30}
+                  onClick={() => handleChangeClassActiveMeeting(selectedTeacherClass, 30)}
+                >
+                  Buka Semua
+                </button>
+              </div>
+            </div>
+          )}
+
           {teacherFilteredGroups.length === 0 ? (
             <Empty text="Tidak ada Bab atau sub bab yang cocok dengan filter." />
           ) : (
@@ -1551,6 +1767,45 @@ export default function MaterialsPage({
               )}
             </Field>
 
+            <div className="form-row-grid">
+              <Field label="Semester">
+                <select
+                  value={uploadSemester}
+                  onChange={(e) => setUploadSemester(e.target.value as Semester)}
+                >
+                  <option value="ganjil">Ganjil</option>
+                  <option value="genap">Genap</option>
+                </select>
+              </Field>
+              <Field label="Tahun Ajaran">
+                <input
+                  value={uploadAcademicYear}
+                  onChange={(e) => setUploadAcademicYear(e.target.value)}
+                  placeholder="2026/2027"
+                  required
+                />
+              </Field>
+              <Field label="Pertemuan ke-">
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={uploadMeetingNumber}
+                  onChange={(e) => setUploadMeetingNumber(Math.min(30, Math.max(1, Number(e.target.value) || 1)))}
+                  required
+                />
+              </Field>
+            </div>
+
+            <label className="checkbox-inline-row">
+              <input
+                type="checkbox"
+                checked={uploadUnlockOverride}
+                onChange={(e) => setUploadUnlockOverride(e.target.checked)}
+              />
+              <span>Buka langsung untuk siswa (lewati gembok progres pertemuan)</span>
+            </label>
+
             <Field label="Judul Sub Bab / Materi">
               <input
                 value={uploadTitle}
@@ -1646,6 +1901,45 @@ export default function MaterialsPage({
                 )
               )}
             </Field>
+
+            <div className="form-row-grid">
+              <Field label="Semester">
+                <select
+                  value={editSemester}
+                  onChange={(e) => setEditSemester(e.target.value as Semester)}
+                >
+                  <option value="ganjil">Ganjil</option>
+                  <option value="genap">Genap</option>
+                </select>
+              </Field>
+              <Field label="Tahun Ajaran">
+                <input
+                  value={editAcademicYear}
+                  onChange={(e) => setEditAcademicYear(e.target.value)}
+                  placeholder="2026/2027"
+                  required
+                />
+              </Field>
+              <Field label="Pertemuan ke-">
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={editMeetingNumber}
+                  onChange={(e) => setEditMeetingNumber(Math.min(30, Math.max(1, Number(e.target.value) || 1)))}
+                  required
+                />
+              </Field>
+            </div>
+
+            <label className="checkbox-inline-row">
+              <input
+                type="checkbox"
+                checked={editUnlockOverride}
+                onChange={(e) => setEditUnlockOverride(e.target.checked)}
+              />
+              <span>Buka langsung untuk siswa (lewati gembok progres pertemuan)</span>
+            </label>
 
             <Field label="Deskripsi Singkat Sub Bab">
               <textarea

@@ -2,6 +2,7 @@ export type Role = 'teacher' | 'student'
 export type Status = 'pending' | 'active' | 'inactive'
 export type SubmissionMode = 'file' | 'link' | 'code' | 'any'
 export type SubmissionType = 'file' | 'link' | 'code'
+export type Semester = 'ganjil' | 'genap'
 
 export interface GradeLevel {
   id: string
@@ -17,6 +18,9 @@ export interface ClassRoom {
   subject: string
   description: string
   status: 'active' | 'archived'
+  active_semester?: Semester
+  active_academic_year?: string
+  active_meeting?: number
   grade_levels?: GradeLevel | null
 }
 
@@ -40,6 +44,10 @@ export interface Material {
   file_name: string | null
   file_size: number | null
   video_url?: string | null
+  semester?: Semester
+  academic_year?: string
+  meeting_number?: number
+  unlock_override?: boolean
   teacher_id: string
   created_at: string
   material_targets?: { class_id: string; classes?: ClassRoom }[]
